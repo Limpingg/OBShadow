@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public sealed class ObsStatus
     {
@@ -33,7 +33,7 @@ namespace ShadBuffer
         private const int ObsExitTimeoutMs = 20000;
         private const int ForceEndWaitMs = 8000;
         private const int ScriptWaitMs = 30000;
-        private const string OtherProfile = "OBS is open on a different profile, so ShadBuffer can't control it.";
+        private const string OtherProfile = "OBS is open on a different profile, so OBShadow can't control it.";
 
         public static ObsStatus ReadStatus(Context ctx)
         {

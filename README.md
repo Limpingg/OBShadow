@@ -1,27 +1,22 @@
 <div align="center">
 
-# ShadBuffer
+# OBShadow
 
 **Open-source instant replay for Windows, powered by OBS Studio.**
 
 A free alternative to NVIDIA ShadowPlay / Instant Replay that sets itself up in one click.
 
-[![Latest release](https://img.shields.io/github/v/release/seandotnet/ShadBuffer?label=release&color=6d5ef5)](https://github.com/seandotnet/ShadBuffer/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/seandotnet/ShadBuffer/total?color=6d5ef5)](https://github.com/seandotnet/ShadBuffer/releases)
+[![Latest release](https://img.shields.io/github/v/release/Limpingg/OBShadow?label=release&color=6d5ef5)](https://github.com/Limpingg/OBShadow/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6d5ef5)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D6)
 
-![](https://dcbadge.limes.pink/api/shield/1474314300158902314) [![](https://dcbadge.limes.pink/api/server/QJcDHybHyu)](https://discord.gg/QJcDHybHyu)
-
-<img width="1350" height="720" alt="ShadBuffer overlay with the clips library open" src="https://github.com/user-attachments/assets/99b93330-f64c-4eab-85e7-7d8076d31009" />
-
-[Download](https://github.com/seandotnet/ShadBuffer/releases/latest) &nbsp;&bull;&nbsp; [Install](#install) &nbsp;&bull;&nbsp; [Features](#features) &nbsp;&bull;&nbsp; [Hotkeys](#hotkeys) &nbsp;&bull;&nbsp; [Discord](https://discord.gg/QJcDHybHyu)
+[Download](https://github.com/Limpingg/OBShadow/releases/latest) &nbsp;&bull;&nbsp; [Install](#install) &nbsp;&bull;&nbsp; [Features](#features) &nbsp;&bull;&nbsp; [Hotkeys](#hotkeys)
 
 </div>
 
 ## About
 
-ShadowPlay kept turning itself off on me because of DRM errors, so I built a replacement on top of OBS Studio. ShadBuffer configures OBS to keep a rolling replay buffer in the background, so you can save the last few minutes of gameplay with a single hotkey. An overlay lets you record, take screenshots, browse your clips and share them without ever opening OBS.
+OBShadow configures OBS Studio to keep a rolling replay buffer in the background, so you can save the last few minutes of gameplay with a single hotkey. An overlay lets you record, take screenshots, browse your clips and share them without ever opening OBS.
 
 ## Features
 
@@ -38,13 +33,13 @@ ShadowPlay kept turning itself off on me because of DRM errors, so I built a rep
 
 ## Install
 
-1. Download `ShadBuffer.exe` from the [latest release](https://github.com/seandotnet/ShadBuffer/releases/latest).
+1. Download `OBShadow.exe` from the [latest release](https://github.com/Limpingg/OBShadow/releases/latest).
 2. Run it, click **Set up** and accept the admin prompt.
 
 Or run this in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/seandotnet/ShadBuffer/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Limpingg/OBShadow/main/install.ps1 | iex
 ```
 
 > [!NOTE]
@@ -63,7 +58,7 @@ irm https://raw.githubusercontent.com/seandotnet/ShadBuffer/main/install.ps1 | i
 | Turn Instant Replay on or off | <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>F10</kbd> |
 | Turn the microphone on or off | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> |
 
-All hotkeys can be changed in **Settings > Hotkeys**. While ShadBuffer is running these combinations belong to it, so a game that uses one of them won't receive it. Press <kbd>Delete</kbd> in a hotkey box to turn that hotkey off.
+All hotkeys can be changed in **Settings > Hotkeys**. While OBShadow is running these combinations belong to it, so a game that uses one of them won't receive it. Press <kbd>Delete</kbd> in a hotkey box to turn that hotkey off.
 
 ## Where your files go
 
@@ -87,18 +82,26 @@ Both folders can be changed in **Settings > Clips**, along with clip length and 
 
 - Installs OBS Studio if you don't have it.
 - Adds its own OBS profile and scene collection. Your other profiles stay as they are.
-- Starts OBS in the tray at login, running as admin. Both can be turned off in settings.
+- Starts OBS in the tray at login. This can be turned off in settings.
+- Runs OBS as a normal user by default. You can turn on **Run OBS as admin** in **Settings > Startup** to capture games that run as admin, but that lets any program running as you reach admin through OBS's script and config files, so only turn it on if you need it.
 - Turns off Xbox Game Bar capture and the OBS exit warning.
 
 **Remove** in the app puts all of that back. Your clips and OBS itself are kept.
+
+## Privacy
+
+OBShadow has no telemetry, analytics or accounts. It only goes online to:
+
+- download the OBS installer from OBS's official GitHub releases (setup only, and only if OBS is missing or outdated; the installer must be signed by OBS Project, LLC or it isn't run), and
+- upload a clip to kappa.lol, only when you click **Upload**.
 
 ## Good to know
 
 - **Anti-cheat:** game capture hooks into fullscreen games, so some anti-cheats may block it or object. Switch to desktop capture in settings for games like Valorant, CS2 or FACEIT, since it doesn't touch the game. The overlay itself is a normal window and never injects into games.
 - **Desktop capture** records the whole monitor, so notifications and the overlay can end up in clips.
 - **Microphone:** your mic is recorded by default. Turn it off from the overlay if you don't want that.
-- **DRM:** ShadBuffer doesn't get around DRM. Protected video should show up black in clips.
-- **Crash recovery:** if OBS crashes, ShadBuffer skips the safe mode question so recording comes back on its own. This also means you won't be offered safe mode if a plugin keeps crashing OBS.
+- **DRM:** OBShadow doesn't get around DRM. Protected video should show up black in clips.
+- **Crash recovery:** if OBS crashes, OBShadow skips the safe mode question so recording comes back on its own. This also means you won't be offered safe mode if a plugin keeps crashing OBS.
 - **Old OBS plugins:** an outdated plugin can make OBS show a plugin load error when it starts. Just click OK.
 - **GPU support:** only tested on NVIDIA so far. AMD and Intel should work, but haven't been tested yet.
 
@@ -107,21 +110,15 @@ Both folders can be changed in **Settings > Clips**, along with clip length and 
 Requires the [.NET SDK](https://dotnet.microsoft.com/download). The app targets .NET Framework 4.8, which is built into Windows.
 
 ```powershell
-dotnet build ShadBuffer.csproj -c Release
+dotnet build OBShadow.csproj -c Release
 ```
 
-The exe is written to `bin\Release\net48\ShadBuffer.exe`.
+The exe is written to `bin\Release\net48\OBShadow.exe`.
 
-## Star History
+## Credits
 
-<a href="https://www.star-history.com/">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=seandotnet/shadbuffer&type=date&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=seandotnet/shadbuffer&type=date&legend=bottom-right" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=seandotnet/shadbuffer&type=date&legend=bottom-right" />
- </picture>
-</a>
+OBShadow is based on [ShadBuffer](https://github.com/seandotnet/ShadBuffer) by sean, used under the MIT License.
 
 ## License
 
-[MIT](LICENSE). ShadBuffer is not affiliated with or endorsed by the OBS Project or NVIDIA.
+[MIT](LICENSE). OBShadow is not affiliated with or endorsed by the OBS Project or NVIDIA.

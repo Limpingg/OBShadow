@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public static class Program
     {

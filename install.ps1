@@ -2,12 +2,12 @@
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$url = 'https://github.com/seandotnet/ShadBuffer/releases/latest/download/ShadBuffer.exe'
-$dir = Join-Path $env:TEMP ("shadbuffer-" + [guid]::NewGuid())
+$url = 'https://github.com/Limpingg/OBShadow/releases/latest/download/OBShadow.exe'
+$dir = Join-Path $env:TEMP ("obshadow-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $dir | Out-Null
 
 try {
-    $exe = Join-Path $dir 'ShadBuffer.exe'
+    $exe = Join-Path $dir 'OBShadow.exe'
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
     Start-Process -FilePath $exe -ArgumentList '--setup' -Wait
 }

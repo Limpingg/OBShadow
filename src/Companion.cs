@@ -10,13 +10,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     // stays in the tray, listens for the overlay hotkey and watches obs
     public sealed class Companion : ApplicationContext
     {
-        private const string MutexName = @"Local\ShadBuffer.Companion";
-        private const string QuitEventName = @"Local\ShadBuffer.Quit";
+        private const string MutexName = @"Local\OBShadow.Companion";
+        private const string QuitEventName = @"Local\OBShadow.Quit";
         private const int OverlayHotkeyId = 1;
         private const int TestHotkeyId = 2;
         private const int RecordHotkeyId = 3;
@@ -210,7 +210,7 @@ namespace ShadBuffer
                 await Task.Delay(SaveDelayMs);
                 if (!ObsControl.Send(ctx, ObsControl.Save))
                 {
-                    tray.ShowBalloonTip(3000, Context.AppName, "Couldn't save a clip because OBS isn't recording on the ShadBuffer profile.", ToolTipIcon.Warning);
+                    tray.ShowBalloonTip(3000, Context.AppName, "Couldn't save a clip because OBS isn't recording on the OBShadow profile.", ToolTipIcon.Warning);
                 }
             });
         }

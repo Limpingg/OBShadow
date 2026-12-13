@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public static class ProfileWriter
     {
@@ -191,7 +191,7 @@ ReplayBuffer={hotkey.ToObsJson()}
         public static void WriteAssets(Context ctx)
         {
             Directory.CreateDirectory(ctx.AppDir);
-            CopyResource("shadbuffer.lua", ctx.ScriptPath);
+            CopyResource("obshadow.lua", ctx.ScriptPath);
             CopyResource("saved.wav", ctx.SoundPath);
         }
 

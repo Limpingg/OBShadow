@@ -1,7 +1,7 @@
 using System.IO;
 using System.Web.Script.Serialization;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public sealed class Settings
     {
@@ -39,7 +39,9 @@ namespace ShadBuffer
         public bool SeparateTracks { get; set; }
 
         public bool StartAtLogin { get; set; } = true;
-        public bool RunAsAdmin { get; set; } = true;
+        // off by default: an admin obs loads its script and config from folders the user can write to,
+        // so anything running as the user could use them to get admin without a uac prompt
+        public bool RunAsAdmin { get; set; } = false;
         public bool GameBarOff { get; set; } = true;
 
         public bool ReplayEnabled { get; set; } = true;

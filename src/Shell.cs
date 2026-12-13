@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public static class Shell
     {

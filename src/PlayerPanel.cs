@@ -7,7 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     // the preview page: video and scrub bar on the left, file details and actions on the right
     public sealed class PlayerPanel : Panel

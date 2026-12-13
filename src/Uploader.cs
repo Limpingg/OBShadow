@@ -9,7 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public enum UploadState
     {
@@ -147,7 +147,7 @@ namespace ShadBuffer
         {
             UseModernTls();
 
-            string boundary = "shadbuffer" + Guid.NewGuid().ToString("N");
+            string boundary = "obshadow" + Guid.NewGuid().ToString("N");
             // the host keeps the upload's name, and mine has the game in it, so this one stays generic
             string extension = Path.GetExtension(job.Path);
             string fileName = "clip" + extension;

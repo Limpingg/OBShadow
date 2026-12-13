@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public static class Setup
     {

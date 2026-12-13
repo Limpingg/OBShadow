@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace ShadBuffer
+namespace OBShadow
 {
     public sealed class EncoderChoice
     {
