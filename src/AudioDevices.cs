@@ -8,6 +8,12 @@ namespace OBShadow
     {
         public string Id { get; set; }
         public string Name { get; set; }
+
+        // just the endpoint's own name, like "Game", without the hardware in brackets
+        public string Endpoint { get; set; }
+
+        // the hardware it belongs to, like "TC-HELICON GoXLR"
+        public string Adapter { get; set; }
     }
 
     public static class AudioDevices
@@ -17,6 +23,12 @@ namespace OBShadow
         private const int StateActive = 1;
         private const int StoreRead = 0;
         private const ushort VtLpwstr = 31;
+        private const int FriendlyNameId = 14;
+        private const int DescriptionId = 2;
+        private const int InterfaceNameId = 2;
+
+        private static readonly Guid DeviceProperties = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0");
+        private static readonly Guid InterfaceProperties = new Guid("026e516e-b814-414b-83cd-856d6fef4822");
 
         public static List<AudioDevice> Outputs()
         {
@@ -41,7 +53,7 @@ namespace OBShadow
                 {
                     Marshal.ThrowExceptionForHR(collection.Item(i, out IDevice device));
                     Marshal.ThrowExceptionForHR(device.GetId(out string id));
-                    devices.Add(new AudioDevice { Id = id, Name = FriendlyName(device) ?? id });
+                    devices.Add(Describe(device, id));
                 }
             }
             catch (COMException)
@@ -53,24 +65,41 @@ namespace OBShadow
             return devices;
         }
 
-        private static string FriendlyName(IDevice device)
+        private static AudioDevice Describe(IDevice device, string id)
         {
+            var described = new AudioDevice { Id = id, Name = id };
             if (device.OpenPropertyStore(StoreRead, out IPropertyStore store) != 0)
             {
+                return described;
+            }
+            try
+            {
+                described.Name = ReadText(store, DeviceProperties, FriendlyNameId) ?? id;
+                described.Endpoint = ReadText(store, DeviceProperties, DescriptionId);
+                described.Adapter = ReadText(store, InterfaceProperties, InterfaceNameId);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(store);
+            }
+            return described;
+        }
+
+        private static string ReadText(IPropertyStore store, Guid format, int id)
+        {
+            var key = new PropertyKey { Format = format, Id = id };
+            if (store.GetValue(ref key, out PropVariant value) != 0)
+            {
                 return null;
             }
-            var key = new PropertyKey
+            try
             {
-                Format = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"),
-                Id = 14,
-            };
-            if (store.GetValue(ref key, out PropVariant value) != 0 || value.Type != VtLpwstr)
-            {
-                return null;
+                return value.Type == VtLpwstr ? Marshal.PtrToStringUni(value.Pointer) : null;
             }
-            string name = Marshal.PtrToStringUni(value.Pointer);
-            PropVariantClear(ref value);
-            return name;
+            finally
+            {
+                PropVariantClear(ref value);
+            }
         }
 
         [DllImport("ole32.dll")]

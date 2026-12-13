@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -19,18 +20,26 @@ namespace OBShadow
         private const int SplitRecordTracks = 7;
         private const int SingleTrack = 1;
 
-        public static void WriteProfile(Context ctx, Settings settings, EncoderChoice encoder, DisplayInfo canvas)
+        // with a goxlr, 1 is the mix, then game, chat, music, system and mic, which is all six tracks obs has
+        private const int MixTrack = 1;
+        private const int GoXlrRecordTracks = 63;
+        private static readonly string[] GoXlrTrackNames = { "Mix", "Game", "Chat", "Music", "System", "Mic" };
+        private static readonly string[] SplitTrackNames = { "Mix", "Desktop", "Mic" };
+
+        public static void WriteProfile(Context ctx, Settings settings, EncoderChoice encoder, DisplayInfo canvas, GoXlrDevices goxlr)
         {
             Directory.CreateDirectory(ctx.ProfileDir);
             Directory.CreateDirectory(settings.ClipsDir);
             Directory.CreateDirectory(settings.RecordingsDir);
             string clips = settings.ClipsDir.Replace('\\', '/');
-            int tracks = settings.SeparateTracks ? SplitRecordTracks : SingleTrack;
+            int tracks = goxlr != null ? GoXlrRecordTracks : settings.SeparateTracks ? SplitRecordTracks : SingleTrack;
+            string[] names = goxlr != null ? GoXlrTrackNames : SplitTrackNames;
+            string trackLines = string.Join("\n", names.Select((name, i) => $"Track{i + 1}Bitrate=160\nTrack{i + 1}Name={name}"));
             int memoryMb = SystemInfo.ReplayMemoryMb(settings.ClipSeconds);
             Hotkey hotkey = Hotkey.Parse(settings.SaveHotkey) ?? Hotkey.Parse(FallbackSaveHotkey);
             OutputSize(canvas, settings.OutputHeight, out int outputWidth, out int outputHeight);
             // hybrid survives a crash, but it flags every track as default so players pick the wrong one
-            string format = settings.SeparateTracks ? "mp4" : "hybrid_mp4";
+            string format = goxlr != null || settings.SeparateTracks ? "mp4" : "hybrid_mp4";
 
             string ini = $@"[General]
 Name={Context.AppName}
@@ -55,12 +64,7 @@ RecAudioEncoder=ffmpeg_aac
 RecRB=true
 RecRBTime={settings.ClipSeconds}
 RecRBSize={memoryMb}
-Track1Bitrate=160
-Track2Bitrate=160
-Track3Bitrate=160
-Track1Name=Mix
-Track2Name=Desktop
-Track3Name=Mic
+{trackLines}
 
 [Video]
 BaseCX={canvas.Width}
@@ -86,7 +90,7 @@ ReplayBuffer={hotkey.ToObsJson()}
             File.WriteAllText(Path.Combine(ctx.ProfileDir, "recordEncoder.json"), new JavaScriptSerializer().Serialize(encoder.Settings));
         }
 
-        public static void WriteCollection(Context ctx, Settings settings, DisplayInfo canvas)
+        public static void WriteCollection(Context ctx, Settings settings, DisplayInfo canvas, GoXlrDevices goxlr)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ctx.CollectionPath));
 
@@ -118,6 +122,18 @@ ReplayBuffer={hotkey.ToObsJson()}
                     { "capture_audio", false },
                 }, 0));
                 items.Add(SceneItem(2, GameSource, gameUuid, canvas));
+            }
+
+            // each goxlr channel is its own windows output, so each gets a capture and a track, and all of them feed the mix
+            // the names stay clear of "Game" and "Desktop", the lua script finds those video sources by name
+            if (goxlr != null)
+            {
+                AddChannel(sources, items, canvas, "GoXLR Game", goxlr.GameId, MixTrack | Track(2));
+                AddChannel(sources, items, canvas, "GoXLR Chat", goxlr.ChatId, MixTrack | Track(3));
+                AddChannel(sources, items, canvas, "GoXLR Music", goxlr.MusicId, MixTrack | Track(4));
+                AddChannel(sources, items, canvas, "GoXLR System", goxlr.SystemId, MixTrack | Track(5));
+                // obs has no seventh track, so the sampler is only in the mix
+                AddChannel(sources, items, canvas, "GoXLR Sample", goxlr.SampleId, MixTrack);
             }
 
             // the first item draws at the bottom so the game sits over the desktop
@@ -170,13 +186,15 @@ ReplayBuffer={hotkey.ToObsJson()}
                 { "version", 2 },
             };
 
-            if (settings.DesktopDevice != Settings.DeviceOff)
+            // with a goxlr the channel captures above already hear everything this would, twice over for system
+            if (goxlr == null && settings.DesktopDevice != Settings.DeviceOff)
             {
                 collection["DesktopAudioDevice1"] = Source("wasapi_output_capture", "Desktop Audio", NewUuid(), Device(settings.DesktopDevice), settings.SeparateTracks ? SplitDesktopMixers : SingleTrack);
             }
 
             // always there and just muted, so the overlay can flip it without restarting obs
-            var mic = Source("wasapi_input_capture", "Mic/Aux", NewUuid(), Device(settings.MicDevice), settings.SeparateTracks ? SplitMicMixers : SingleTrack);
+            // the lua script mutes output channel 3, which is this slot, so the mic toggle covers the mix track too
+            var mic = Source("wasapi_input_capture", "Mic/Aux", NewUuid(), Device(MicDevice(settings, goxlr)), MicMixers(settings, goxlr));
             mic["muted"] = !settings.RecordMic;
             if (settings.NoiseSuppression != Settings.NoiseOff)
             {
@@ -215,6 +233,38 @@ ReplayBuffer={hotkey.ToObsJson()}
             {
                 input.CopyTo(output);
             }
+        }
+
+        private static int Track(int number)
+        {
+            return 1 << (number - 1);
+        }
+
+        private static void AddChannel(List<object> sources, List<object> items, DisplayInfo canvas, string name, string deviceId, int mixers)
+        {
+            if (string.IsNullOrEmpty(deviceId))
+            {
+                return;
+            }
+            string uuid = NewUuid();
+            sources.Add(Source("wasapi_output_capture", name, uuid, Device(deviceId), mixers));
+            items.Add(SceneItem(items.Count + 1, name, uuid, canvas));
+        }
+
+        // windows' default mic on a goxlr is often the stream mix, which has everything in it, so default means chat mic there
+        private static string MicDevice(Settings settings, GoXlrDevices goxlr)
+        {
+            bool useChatMic = goxlr != null && goxlr.ChatMicId != null && settings.MicDevice == Settings.DeviceDefault;
+            return useChatMic ? goxlr.ChatMicId : settings.MicDevice;
+        }
+
+        private static int MicMixers(Settings settings, GoXlrDevices goxlr)
+        {
+            if (goxlr != null)
+            {
+                return MixTrack | Track(6);
+            }
+            return settings.SeparateTracks ? SplitMicMixers : SingleTrack;
         }
 
         private static string NewUuid()

@@ -37,6 +37,8 @@ namespace OBShadow
         private bool busy;
         private Label captureHelp;
         private FlatCombo monitorCombo;
+        private FlatCombo desktopCombo;
+        private ToggleSwitch splitToggle;
 
         public SettingsPanel(Context ctx, Settings draft, Companion owner, Action<bool> busyChanged, Action<bool> dialogChanged, Action<Settings> applied)
         {
@@ -186,11 +188,31 @@ namespace OBShadow
             var outputs = new List<Choice> { new Choice("Windows default", Settings.DeviceDefault) };
             outputs.AddRange(AudioDevices.Outputs().Select(d => new Choice(d.Name, d.Id)));
             outputs.Add(new Choice("Off", Settings.DeviceOff));
-            AddRow(panel, ref y, "Game and desktop audio", NewCombo(outputs.ToArray(), draft.DesktopDevice, value => draft.DesktopDevice = (string)value));
+            desktopCombo = NewCombo(outputs.ToArray(), draft.DesktopDevice, value => draft.DesktopDevice = (string)value);
+            AddRow(panel, ref y, "Game and desktop audio", desktopCombo);
 
-            AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
-            panel.Controls.Add(NewLabel("Keeps a mix plus separate desktop and mic tracks for editing. Windows players and the preview may only play one of them, so leave this off unless you edit.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(60)), Theme.Muted, 11.75F));
+            splitToggle = AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
+            panel.Controls.Add(NewLabel("Keeps a mix plus separate desktop and mic tracks for editing. Windows players and the preview may only play one of them, so leave this off unless you edit.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F));
+            y += Ui.S(54);
+
+            // only shown with a goxlr plugged in, or if it was turned on before and the goxlr is unplugged right now
+            if (draft.GoXlrTracks || GoXlr.Find() != null)
+            {
+                AddToggleRow(panel, ref y, "GoXLR tracks", draft.GoXlrTracks, value =>
+                {
+                    draft.GoXlrTracks = value;
+                    UpdateGoXlr();
+                });
+                panel.Controls.Add(NewLabel("Records Game, Chat, Music and System on their own tracks plus your mic (Chat Mic on Windows default), all mixed on track 1. Replaces the two settings above.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(56)), Theme.Muted, 11.75F));
+            }
+            UpdateGoXlr();
             return panel;
+        }
+
+        private void UpdateGoXlr()
+        {
+            desktopCombo.Enabled = !draft.GoXlrTracks;
+            splitToggle.Enabled = !draft.GoXlrTracks;
         }
 
         private Panel BuildHotkeysTab()
@@ -274,7 +296,7 @@ namespace OBShadow
             y += Ui.S(RowHeight);
         }
 
-        private void AddToggleRow(Panel panel, ref int y, string label, bool value, Action<bool> changed)
+        private ToggleSwitch AddToggleRow(Panel panel, ref int y, string label, bool value, Action<bool> changed)
         {
             panel.Controls.Add(NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
             var toggle = new ToggleSwitch { Location = new Point(Ui.S(ControlLeft), y + Ui.S(5)), Checked = value };
@@ -285,6 +307,7 @@ namespace OBShadow
             };
             panel.Controls.Add(toggle);
             y += Ui.S(RowHeight);
+            return toggle;
         }
 
         private void AddFolderRow(Panel panel, ref int y, string label, string question, string current, Action<string> changed)

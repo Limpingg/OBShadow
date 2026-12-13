@@ -8,7 +8,7 @@
     <RootNamespace>OBShadow</RootNamespace>
     <AssemblyName>OBShadow</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <Product>OBShadow</Product>
     <Description>Sets up OBS as an always-on clip recorder</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

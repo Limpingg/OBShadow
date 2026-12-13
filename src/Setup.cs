@@ -28,7 +28,15 @@ namespace OBShadow
         {
             Directory.CreateDirectory(ctx.AppDir);
             State state = State.Load(ctx);
+            bool firstSetup = !File.Exists(ctx.SettingsPath);
             Settings settings = Settings.Load(ctx);
+
+            // a goxlr splits sound across several windows outputs, so it gets a track per channel from the start
+            if (firstSetup && GoXlr.Find() != null)
+            {
+                settings.GoXlrTracks = true;
+                ctx.Report("Found a GoXLR, so Game, Chat, Music, System and your mic each get their own track");
+            }
 
             ctx.Report("Checking OBS");
             bool closeObs = AskToCloseObs(ctx, confirm);
@@ -153,9 +161,15 @@ namespace OBShadow
             EncoderChoice encoder = Encoders.Build(state.EncoderBrand, state.SupportsHevc, state.SupportsAv1, settings.Codec, settings.Quality);
             ctx.Log("Encoder " + encoder.Id);
             DisplayInfo canvas = SystemInfo.CanvasFor(settings);
+            GoXlrDevices goxlr = settings.GoXlrTracks ? GoXlr.Find() : null;
+            if (settings.GoXlrTracks)
+            {
+                // unplugged or renamed channels shouldn't leave clips silent, so this falls back to normal desktop audio
+                ctx.Log(goxlr != null ? "GoXLR tracks on" : "GoXLR tracks are on but no GoXLR was found, using normal desktop audio");
+            }
             ProfileWriter.WriteAssets(ctx);
-            ProfileWriter.WriteProfile(ctx, settings, encoder, canvas);
-            ProfileWriter.WriteCollection(ctx, settings, canvas);
+            ProfileWriter.WriteProfile(ctx, settings, encoder, canvas, goxlr);
+            ProfileWriter.WriteCollection(ctx, settings, canvas, goxlr);
         }
 
         // nobody's there to answer obs's safe mode question at login, so a leftover marker would stop recording

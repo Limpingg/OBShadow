@@ -27,6 +27,7 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 - **Clip library** sorts clips and recordings into a folder per game, with thumbnails, sorting by date or size, and a built-in player.
 - **Sharing** lets you copy the video file, or upload it to kappa.lol and get a link you can paste anywhere.
 - **Microphone control** with device selection, an on/off toggle that works without restarting OBS, and optional RNNoise or Speex noise suppression.
+- **GoXLR support** records Game, Chat, Music, System and your mic on separate tracks, plus a full mix. See [GoXLR](#goxlr).
 - **Game or desktop capture**, with desktop capture available for games with strict anti-cheat.
 - **Hardware encoding** on NVIDIA, AMD and Intel, using H.264, HEVC or AV1 when your GPU supports it.
 - **One-click setup and removal**, using its own OBS profile so your existing profiles are left alone.
@@ -69,6 +70,25 @@ All hotkeys can be changed in **Settings > Hotkeys**. While OBShadow is running 
 | Screenshots | Next to your clips, in the game's folder |
 
 Both folders can be changed in **Settings > Clips**, along with clip length and sorting by game.
+
+## GoXLR
+
+A GoXLR shows up in Windows as a separate output for each channel (Game, Chat, Music, System and Sample). Recorders that only listen to the default output, like ShadowPlay or OBS's Desktop Audio, miss whatever isn't sent to that one channel. When OBShadow finds a GoXLR during setup, it records each channel separately:
+
+| Track | Audio |
+| --- | --- |
+| 1 | Mix of all the tracks below, plus the sampler |
+| 2 | Game |
+| 3 | Chat |
+| 4 | Music |
+| 5 | System |
+| 6 | Mic (Chat Mic) |
+
+- Track 1 is what normal video players and the built-in preview play. Editors like DaVinci Resolve, Premiere or Audacity can use each track on its own.
+- The tracks are recorded from what Windows sends to each GoXLR channel, before the GoXLR mixes it. Moving a fader or pressing a mute button on the GoXLR may not change the recording, so adjust levels in your editor instead.
+- The sampler has no track of its own because OBS records at most six. It's still in the mix.
+- With the microphone set to **Windows default**, OBShadow uses Chat Mic, not Broadcast Stream Mix, so your game and music aren't recorded twice. The overlay's microphone toggle mutes it on track 1 and track 6.
+- Turn this on or off in **Settings > Audio > GoXLR tracks**. If no GoXLR is plugged in when you set up or apply settings, OBShadow uses normal desktop audio instead.
 
 ## Sharing clips
 

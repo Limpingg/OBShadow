@@ -38,6 +38,9 @@ namespace OBShadow
         public string DesktopDevice { get; set; } = DeviceDefault;
         public bool SeparateTracks { get; set; }
 
+        // a track each for the goxlr's game, chat, music and system channels and the mic, plus the mix
+        public bool GoXlrTracks { get; set; }
+
         public bool StartAtLogin { get; set; } = true;
         // off by default: an admin obs loads its script and config from folders the user can write to,
         // so anything running as the user could use them to get admin without a uac prompt
