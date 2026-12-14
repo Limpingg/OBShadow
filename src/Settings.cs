@@ -32,13 +32,16 @@ namespace OBShadow
         public int OutputHeight { get; set; } = 0;
         public string Codec { get; set; } = "h264";
 
+        // for stretched resolutions like 1280x960 on a 16:9 monitor, so clips look like the game did
+        public bool StretchGame { get; set; }
+
         public bool RecordMic { get; set; } = true;
         public string MicDevice { get; set; } = DeviceDefault;
         public string NoiseSuppression { get; set; } = NoiseOff;
         public string DesktopDevice { get; set; } = DeviceDefault;
         public bool SeparateTracks { get; set; }
 
-        // a track each for the goxlr's game, chat, music and system channels and the mic, plus the mix
+        // records every goxlr channel instead of one default output, plus a track each when SeparateTracks is on
         public bool GoXlrTracks { get; set; }
 
         public bool StartAtLogin { get; set; } = true;

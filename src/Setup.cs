@@ -31,11 +31,11 @@ namespace OBShadow
             bool firstSetup = !File.Exists(ctx.SettingsPath);
             Settings settings = Settings.Load(ctx);
 
-            // a goxlr splits sound across several windows outputs, so it gets a track per channel from the start
+            // a goxlr splits sound across several windows outputs, so every channel gets recorded from the start
             if (firstSetup && GoXlr.Find() != null)
             {
                 settings.GoXlrTracks = true;
-                ctx.Report("Found a GoXLR, so Game, Chat, Music, System and your mic each get their own track");
+                ctx.Report("Found a GoXLR, so Game, Chat, Music, System and your mic all get recorded");
             }
 
             ctx.Report("Checking OBS");

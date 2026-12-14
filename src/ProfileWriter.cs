@@ -20,11 +20,15 @@ namespace OBShadow
         private const int SplitRecordTracks = 7;
         private const int SingleTrack = 1;
 
-        // with a goxlr, 1 is the mix, then game, chat, music, system and mic, which is all six tracks obs has
+        // with a goxlr and separate tracks, 1 is the mix, then game, chat, music, system and mic, which is all six tracks obs has
         private const int MixTrack = 1;
         private const int GoXlrRecordTracks = 63;
         private static readonly string[] GoXlrTrackNames = { "Mix", "Game", "Chat", "Music", "System", "Mic" };
         private static readonly string[] SplitTrackNames = { "Mix", "Desktop", "Mic" };
+
+        // obs bounds types: stretch fills the canvas, fit keeps the shape and adds black bars
+        private const int BoundsStretch = 1;
+        private const int BoundsFit = 2;
 
         public static void WriteProfile(Context ctx, Settings settings, EncoderChoice encoder, DisplayInfo canvas, GoXlrDevices goxlr)
         {
@@ -32,14 +36,16 @@ namespace OBShadow
             Directory.CreateDirectory(settings.ClipsDir);
             Directory.CreateDirectory(settings.RecordingsDir);
             string clips = settings.ClipsDir.Replace('\\', '/');
-            int tracks = goxlr != null ? GoXlrRecordTracks : settings.SeparateTracks ? SplitRecordTracks : SingleTrack;
-            string[] names = goxlr != null ? GoXlrTrackNames : SplitTrackNames;
+            // one track unless asked: windows players and the preview pick the first track they list, and with several
+            // that came out as the mic alone on a real goxlr clip, even though the mix was flagged as the default
+            int tracks = !settings.SeparateTracks ? SingleTrack : goxlr != null ? GoXlrRecordTracks : SplitRecordTracks;
+            string[] names = goxlr != null && settings.SeparateTracks ? GoXlrTrackNames : SplitTrackNames;
             string trackLines = string.Join("\n", names.Select((name, i) => $"Track{i + 1}Bitrate=160\nTrack{i + 1}Name={name}"));
             int memoryMb = SystemInfo.ReplayMemoryMb(settings.ClipSeconds);
             Hotkey hotkey = Hotkey.Parse(settings.SaveHotkey) ?? Hotkey.Parse(FallbackSaveHotkey);
             OutputSize(canvas, settings.OutputHeight, out int outputWidth, out int outputHeight);
             // hybrid survives a crash, but it flags every track as default so players pick the wrong one
-            string format = goxlr != null || settings.SeparateTracks ? "mp4" : "hybrid_mp4";
+            string format = settings.SeparateTracks ? "mp4" : "hybrid_mp4";
 
             string ini = $@"[General]
 Name={Context.AppName}
@@ -121,17 +127,19 @@ ReplayBuffer={hotkey.ToObsJson()}
                     { "limit_framerate", false },
                     { "capture_audio", false },
                 }, 0));
-                items.Add(SceneItem(2, GameSource, gameUuid, canvas));
+                items.Add(SceneItem(2, GameSource, gameUuid, canvas, settings.StretchGame ? BoundsStretch : BoundsFit));
             }
 
-            // each goxlr channel is its own windows output, so each gets a capture and a track, and all of them feed the mix
+            // each goxlr channel is its own windows output, so each gets a capture, and all of them feed the mix;
+            // their own tracks are only for editing, windows players and the preview can play the wrong one
             // the names stay clear of "Game" and "Desktop", the lua script finds those video sources by name
             if (goxlr != null)
             {
-                AddChannel(sources, items, canvas, "GoXLR Game", goxlr.GameId, MixTrack | Track(2));
-                AddChannel(sources, items, canvas, "GoXLR Chat", goxlr.ChatId, MixTrack | Track(3));
-                AddChannel(sources, items, canvas, "GoXLR Music", goxlr.MusicId, MixTrack | Track(4));
-                AddChannel(sources, items, canvas, "GoXLR System", goxlr.SystemId, MixTrack | Track(5));
+                bool split = settings.SeparateTracks;
+                AddChannel(sources, items, canvas, "GoXLR Game", goxlr.GameId, MixTrack | (split ? Track(2) : 0));
+                AddChannel(sources, items, canvas, "GoXLR Chat", goxlr.ChatId, MixTrack | (split ? Track(3) : 0));
+                AddChannel(sources, items, canvas, "GoXLR Music", goxlr.MusicId, MixTrack | (split ? Track(4) : 0));
+                AddChannel(sources, items, canvas, "GoXLR System", goxlr.SystemId, MixTrack | (split ? Track(5) : 0));
                 // obs has no seventh track, so the sampler is only in the mix
                 AddChannel(sources, items, canvas, "GoXLR Sample", goxlr.SampleId, MixTrack);
             }
@@ -260,11 +268,11 @@ ReplayBuffer={hotkey.ToObsJson()}
 
         private static int MicMixers(Settings settings, GoXlrDevices goxlr)
         {
-            if (goxlr != null)
+            if (!settings.SeparateTracks)
             {
-                return MixTrack | Track(6);
+                return SingleTrack;
             }
-            return settings.SeparateTracks ? SplitMicMixers : SingleTrack;
+            return goxlr != null ? MixTrack | Track(6) : SplitMicMixers;
         }
 
         private static string NewUuid()
@@ -307,7 +315,8 @@ ReplayBuffer={hotkey.ToObsJson()}
             return filter;
         }
 
-        private static Dictionary<string, object> SceneItem(int id, string name, string uuid, DisplayInfo canvas)
+        // a game below the canvas size, like 1280x960 on a 1080p canvas, gets scaled up, and with no filter that comes out blurry
+        private static Dictionary<string, object> SceneItem(int id, string name, string uuid, DisplayInfo canvas, int boundsType = BoundsFit)
         {
             return new Dictionary<string, object>
             {
@@ -317,7 +326,7 @@ ReplayBuffer={hotkey.ToObsJson()}
                 { "locked", false },
                 { "rot", 0.0 },
                 { "align", 5 },
-                { "bounds_type", 2 },
+                { "bounds_type", boundsType },
                 { "bounds_align", 0 },
                 { "bounds_crop", false },
                 { "crop_left", 0 },
@@ -329,7 +338,7 @@ ReplayBuffer={hotkey.ToObsJson()}
                 { "pos", Vector(0, 0) },
                 { "scale", Vector(1, 1) },
                 { "bounds", Vector(canvas.Width, canvas.Height) },
-                { "scale_filter", "disable" },
+                { "scale_filter", "lanczos" },
                 { "blend_method", "default" },
                 { "blend_type", "normal" },
                 { "private_settings", new Dictionary<string, object>() },

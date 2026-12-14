@@ -27,7 +27,7 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 - **Clip library** sorts clips and recordings into a folder per game, with thumbnails, sorting by date or size, and a built-in player.
 - **Sharing** lets you copy the video file, or upload it to kappa.lol and get a link you can paste anywhere.
 - **Microphone control** with device selection, an on/off toggle that works without restarting OBS, and optional RNNoise or Speex noise suppression.
-- **GoXLR support** records Game, Chat, Music, System and your mic on separate tracks, plus a full mix. See [GoXLR](#goxlr).
+- **GoXLR support** records every GoXLR channel and your mic, not just the default output, with optional separate tracks for editing. See [GoXLR](#goxlr).
 - **Game or desktop capture**, with desktop capture available for games with strict anti-cheat.
 - **Hardware encoding** on NVIDIA, AMD and Intel, using H.264, HEVC or AV1 when your GPU supports it.
 - **One-click setup and removal**, using its own OBS profile so your existing profiles are left alone.
@@ -73,7 +73,9 @@ Both folders can be changed in **Settings > Clips**, along with clip length and 
 
 ## GoXLR
 
-A GoXLR shows up in Windows as a separate output for each channel (Game, Chat, Music, System and Sample). Recorders that only listen to the default output, like ShadowPlay or OBS's Desktop Audio, miss whatever isn't sent to that one channel. When OBShadow finds a GoXLR during setup, it records each channel separately:
+A GoXLR shows up in Windows as a separate output for each channel (Game, Chat, Music, System and Sample). Recorders that only listen to the default output, like ShadowPlay or OBS's Desktop Audio, miss whatever isn't sent to that one channel. When OBShadow finds a GoXLR during setup, it records every channel plus your mic, all mixed into one audio track that every player can play.
+
+If you edit your clips, turn on **Settings > Audio > Separate audio tracks** to also get a track per channel:
 
 | Track | Audio |
 | --- | --- |
@@ -84,11 +86,17 @@ A GoXLR shows up in Windows as a separate output for each channel (Game, Chat, M
 | 5 | System |
 | 6 | Mic (Chat Mic) |
 
-- Track 1 is what normal video players and the built-in preview play. Editors like DaVinci Resolve, Premiere or Audacity can use each track on its own.
-- The tracks are recorded from what Windows sends to each GoXLR channel, before the GoXLR mixes it. Moving a fader or pressing a mute button on the GoXLR may not change the recording, so adjust levels in your editor instead.
+- Editors like DaVinci Resolve, Premiere or Audacity can use each track on its own. Windows' own players and the built-in preview may play only one track, often the mic, so leave separate tracks off unless you edit.
+- Audio is recorded from what Windows sends to each GoXLR channel, before the GoXLR mixes it. Moving a fader or pressing a mute button on the GoXLR may not change the recording.
 - The sampler has no track of its own because OBS records at most six. It's still in the mix.
-- With the microphone set to **Windows default**, OBShadow uses Chat Mic, not Broadcast Stream Mix, so your game and music aren't recorded twice. The overlay's microphone toggle mutes it on track 1 and track 6.
+- With the microphone set to **Windows default**, OBShadow uses Chat Mic, not Broadcast Stream Mix, so your game and music aren't recorded twice. The overlay's microphone toggle mutes it everywhere.
 - Turn this on or off in **Settings > Audio > GoXLR tracks**. If no GoXLR is plugged in when you set up or apply settings, OBShadow uses normal desktop audio instead.
+
+## Stretched resolutions
+
+If you play at a 4:3 resolution like 1280x960 stretched across a 16:9 monitor, turn on **Settings > Video > Stretch 4:3 games** so clips fill the frame the way the game looks to you. With it off, clips keep the 4:3 shape and get black bars on the sides. Either way the game is scaled with a sharp Lanczos filter.
+
+Set up or apply settings with the game closed. OBShadow sizes the recording to your monitor's current resolution, and a fullscreen 4:3 game can change it while it runs.
 
 ## Sharing clips
 

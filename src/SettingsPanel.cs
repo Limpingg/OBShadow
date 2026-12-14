@@ -38,7 +38,6 @@ namespace OBShadow
         private Label captureHelp;
         private FlatCombo monitorCombo;
         private FlatCombo desktopCombo;
-        private ToggleSwitch splitToggle;
 
         public SettingsPanel(Context ctx, Settings draft, Companion owner, Action<bool> busyChanged, Action<bool> dialogChanged, Action<Settings> applied)
         {
@@ -165,6 +164,9 @@ namespace OBShadow
             codecs.Add(new Choice("CPU x264 (slowest)", Encoders.CodecCpu));
             AddRow(panel, ref y, "Encoder", NewCombo(codecs.ToArray(), draft.Codec, value => draft.Codec = (string)value));
 
+            AddToggleRow(panel, ref y, "Stretch 4:3 games", draft.StretchGame, value => draft.StretchGame = value);
+            panel.Controls.Add(NewLabel("Fills the frame, like stretched res. Off adds bars.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F));
+
             UpdateCaptureHelp();
             return panel;
         }
@@ -191,8 +193,8 @@ namespace OBShadow
             desktopCombo = NewCombo(outputs.ToArray(), draft.DesktopDevice, value => draft.DesktopDevice = (string)value);
             AddRow(panel, ref y, "Game and desktop audio", desktopCombo);
 
-            splitToggle = AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
-            panel.Controls.Add(NewLabel("Keeps a mix plus separate desktop and mic tracks for editing. Windows players and the preview may only play one of them, so leave this off unless you edit.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F));
+            AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
+            panel.Controls.Add(NewLabel("Keeps a mix plus separate tracks for editing. Windows players and the preview may play only the mic track, so leave this off unless you edit.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F));
             y += Ui.S(54);
 
             // only shown with a goxlr plugged in, or if it was turned on before and the goxlr is unplugged right now
@@ -203,7 +205,7 @@ namespace OBShadow
                     draft.GoXlrTracks = value;
                     UpdateGoXlr();
                 });
-                panel.Controls.Add(NewLabel("Records Game, Chat, Music and System on their own tracks plus your mic (Chat Mic on Windows default), all mixed on track 1. Replaces the two settings above.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(56)), Theme.Muted, 11.75F));
+                panel.Controls.Add(NewLabel("Records every GoXLR channel and your mic (Chat Mic on Windows default), not just the default output.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(56)), Theme.Muted, 11.75F));
             }
             UpdateGoXlr();
             return panel;
@@ -212,7 +214,6 @@ namespace OBShadow
         private void UpdateGoXlr()
         {
             desktopCombo.Enabled = !draft.GoXlrTracks;
-            splitToggle.Enabled = !draft.GoXlrTracks;
         }
 
         private Panel BuildHotkeysTab()
