@@ -35,6 +35,7 @@ local COMMAND_MS = 200
 local QUIT_RETRY_MS = 1000
 local QUIT_POPUP_TRIES = 5
 local MIC_CHANNEL = 3
+local LEVEL_FILTER = "Level"
 local RECORD_PATH_WAIT_MS = 10000
 local MOVE_WAIT_MS = 120000
 local OUTPUT_SECTION = "AdvOut"
@@ -56,6 +57,8 @@ local quit_tries = 0
 local sound_file = nil
 local command_file = nil
 local status_file = nil
+local levels_file = nil
+local levels_pending = true
 local record_started = 0
 local record_game = nil
 local shot_game = nil
@@ -262,6 +265,54 @@ local function set_mic(on)
     status_dirty = true
 end
 
+-- a setup from before levels existed has no level filter yet, so one gets added
+local function set_level(name, db)
+    local source = obs.obs_get_source_by_name(name)
+    if source == nil then
+        return
+    end
+    local settings = obs.obs_data_create()
+    obs.obs_data_set_double(settings, "db", db)
+    local filter = obs.obs_source_get_filter_by_name(source, LEVEL_FILTER)
+    if filter ~= nil then
+        obs.obs_source_update(filter, settings)
+    else
+        filter = obs.obs_source_create_private("gain_filter", LEVEL_FILTER, settings)
+        if filter ~= nil then
+            obs.obs_source_filter_add(source, filter)
+        end
+    end
+    if filter ~= nil then
+        obs.obs_source_release(filter)
+    end
+    obs.obs_data_release(settings)
+    obs.obs_source_release(source)
+end
+
+-- each line is "db|source name", sources this setup doesn't have are skipped
+local function apply_levels()
+    if not obs.os_file_exists(levels_file) then
+        return
+    end
+    local text = obs.os_quick_read_utf8_file(levels_file)
+    if text == nil then
+        return
+    end
+    for db, name in text:gmatch("(%-?%d+)|([^\r\n]+)") do
+        set_level(name, tonumber(db))
+    end
+end
+
+-- the timer can start before obs has loaded the sources, the mic slot is always filled once it has
+local function apply_levels_when_loaded()
+    local mic = obs.obs_get_output_source(MIC_CHANNEL)
+    levels_pending = mic == nil
+    if mic ~= nil then
+        obs.obs_source_release(mic)
+        apply_levels()
+    end
+end
+
 local function on_event(event)
     if event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED then
         move_into_game_folder(obs.obs_frontend_get_last_replay(), game or foreground_game() or DESKTOP_FOLDER, "Replay")
@@ -328,6 +379,9 @@ local function check_commands()
         write_status()
     end
     run_moves()
+    if levels_pending then
+        apply_levels_when_loaded()
+    end
     -- a recording that never starts sends no event, and replays still need their own folder back
     if clips_path ~= nil then
         record_path_wait = record_path_wait + COMMAND_MS
@@ -366,6 +420,8 @@ local function check_commands()
         set_mic(true)
     elseif command == "micoff" then
         set_mic(false)
+    elseif command == "levels" then
+        apply_levels_when_loaded()
     elseif command == "quit" then
         quitting = true
         quit_obs()
@@ -392,6 +448,7 @@ function script_load(settings)
     sound_file = script_path() .. "saved.wav"
     command_file = script_path() .. "command.txt"
     status_file = script_path() .. "status.txt"
+    levels_file = script_path() .. "levels.txt"
 
     obs.obs_frontend_add_event_callback(on_event)
     obs.timer_add(check_commands, COMMAND_MS)

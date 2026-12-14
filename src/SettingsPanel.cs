@@ -21,6 +21,8 @@ namespace OBShadow
         private const int ControlLeft = 180;
         private const int ControlWidth = 308;
         private const int RowHeight = 36;
+        private const int TabCount = 6;
+        private const int MeterMs = 33;
 
         private readonly Context ctx;
         private readonly Settings draft;
@@ -39,6 +41,21 @@ namespace OBShadow
         private FlatCombo monitorCombo;
         private FlatCombo desktopCombo;
 
+        // levels apply the moment a slider lets go, so they live outside the draft and skip the apply button
+        private readonly Panel levelsPage;
+        private readonly List<LevelRow> levelRows = new List<LevelRow>();
+        private readonly Timer meterTimer;
+        private Dictionary<string, int> levels;
+        private bool levelsSending;
+        private bool levelsQueued;
+        private bool levelsFailed;
+
+        private sealed class LevelRow
+        {
+            public LevelSlider Slider { get; set; }
+            public LevelMeter Meter { get; set; }
+        }
+
         public SettingsPanel(Context ctx, Settings draft, Companion owner, Action<bool> busyChanged, Action<bool> dialogChanged, Action<Settings> applied)
         {
             this.ctx = ctx;
@@ -54,6 +71,10 @@ namespace OBShadow
             AddTab("Clips", BuildClipsTab());
             AddTab("Video", BuildVideoTab());
             AddTab("Audio", BuildAudioTab());
+            levelsPage = NewPage();
+            levels = new Dictionary<string, int>(saved.Levels ?? new Dictionary<string, int>());
+            BuildLevelsTab();
+            AddTab("Levels", levelsPage);
             AddTab("Hotkeys", BuildHotkeysTab());
             AddTab("Startup", BuildStartupTab());
             SelectTab(0);
@@ -69,6 +90,104 @@ namespace OBShadow
             applyButton.Click += (_, __) => ApplyChanges();
             Controls.Add(applyButton);
             UpdateDirty();
+
+            // meters only run while someone can see them
+            meterTimer = new Timer { Interval = MeterMs };
+            meterTimer.Tick += (_, __) => UpdateMeters();
+            levelsPage.VisibleChanged += (_, __) => meterTimer.Enabled = levelsPage.Visible;
+        }
+
+        private void BuildLevelsTab()
+        {
+            ClearLevelRows();
+            GoXlrDevices goxlr = saved.GoXlrTracks ? GoXlr.Find() : null;
+            int y = 0;
+            foreach (LevelChannel channel in AudioLevels.Channels(saved, goxlr))
+            {
+                string key = channel.Key;
+                levels.TryGetValue(key, out int db);
+                var slider = new LevelSlider(AudioLevels.MinDb, AudioLevels.MaxDb) { Value = db };
+                slider.ValueCommitted += (_, __) =>
+                {
+                    levels[key] = slider.Value;
+                    SendLevels();
+                };
+                AddRow(levelsPage, ref y, channel.Label, slider);
+                levelRows.Add(new LevelRow { Slider = slider, Meter = new LevelMeter(channel.DeviceId) });
+            }
+
+            y += Ui.S(8);
+            levelsPage.Controls.Add(NewLabel(
+                "Turns each channel up or down in clips and recordings, right away, even mid-recording. The bars show how loud each one is after the change. Double-click a slider to reset it.",
+                new Point(0, y), new Size(Ui.S(PageWidth - Inset * 2), Ui.S(60)), Theme.Muted, 11.75F));
+        }
+
+        private void ClearLevelRows()
+        {
+            foreach (LevelRow row in levelRows)
+            {
+                row.Meter.Dispose();
+            }
+            levelRows.Clear();
+            while (levelsPage.Controls.Count > 0)
+            {
+                levelsPage.Controls[0].Dispose();
+            }
+        }
+
+        private void UpdateMeters()
+        {
+            foreach (LevelRow row in levelRows)
+            {
+                row.Slider.ShowPeak(row.Meter.Peak() * AudioLevels.Gain(row.Slider.Value));
+            }
+        }
+
+        // one change at a time, a slider moved while one is on its way goes out right after with the latest values
+        private async void SendLevels()
+        {
+            if (levelsSending)
+            {
+                levelsQueued = true;
+                return;
+            }
+            levelsSending = true;
+            do
+            {
+                levelsQueued = false;
+                var next = new Dictionary<string, int>(levels);
+                string failure = await Ui.RunSafely(ctx, () => ObsControl.SetLevels(ctx, next));
+                if (IsDisposed)
+                {
+                    return;
+                }
+                if (failure != null)
+                {
+                    ShowMessage(failure);
+                    levelsFailed = true;
+                }
+                else if (levelsFailed)
+                {
+                    ShowMessage("");
+                    levelsFailed = false;
+                }
+            }
+            while (levelsQueued);
+            levelsSending = false;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                meterTimer?.Dispose();
+                foreach (LevelRow row in levelRows)
+                {
+                    row.Meter.Dispose();
+                }
+                levelRows.Clear();
+            }
+            base.Dispose(disposing);
         }
 
         private Panel BuildClipsTab()
@@ -256,7 +375,7 @@ namespace OBShadow
         private void AddTab(string title, Panel page)
         {
             int index = tabs.Count;
-            int width = Ui.S(PageWidth - Inset * 2) / 5;
+            int width = Ui.S(PageWidth - Inset * 2) / TabCount;
             var tab = new LibraryTab(title)
             {
                 Location = new Point(Ui.S(Inset) + index * width, Ui.S(TabTop)),
@@ -439,6 +558,8 @@ namespace OBShadow
             {
                 saved = Settings.Load(ctx);
                 applied(saved);
+                // a goxlr or device change can change which channels there are
+                BuildLevelsTab();
                 ShowMessage("Saved.");
             }
             else

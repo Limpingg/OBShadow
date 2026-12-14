@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -28,6 +29,9 @@ namespace OBShadow
         public const string Screenshot = "screenshot";
         public const string MicOn = "micon";
         public const string MicOff = "micoff";
+        public const string LevelsCommand = "levels";
+
+        private static readonly object SettingsLock = new object();
 
         private const int AckTimeoutMs = 2500;
         private const int ObsExitTimeoutMs = 20000;
@@ -132,9 +136,7 @@ namespace OBShadow
 
         public static void SetReplay(Context ctx, bool on)
         {
-            Settings settings = Settings.Load(ctx);
-            settings.ReplayEnabled = on;
-            settings.Save(ctx);
+            SaveLive(ctx, settings => settings.ReplayEnabled = on);
 
             if (!Obs.IsRunning(ctx))
             {
@@ -152,13 +154,40 @@ namespace OBShadow
 
         public static void SetMic(Context ctx, bool on)
         {
-            Settings settings = Settings.Load(ctx);
-            settings.RecordMic = on;
-            settings.Save(ctx);
+            SaveLive(ctx, settings => settings.RecordMic = on);
 
             if (Obs.IsRunning(ctx) && !Send(ctx, on ? MicOn : MicOff))
             {
                 throw new SetupException(OtherProfile);
+            }
+        }
+
+        // the overlay toggles and the level sliders can land at the same moment, each one rereads what the others saved
+        private static void SaveLive(Context ctx, Action<Settings> change)
+        {
+            lock (SettingsLock)
+            {
+                Settings settings = Settings.Load(ctx);
+                change(settings);
+                settings.Save(ctx);
+            }
+        }
+
+        // saved right away like the mic toggle, and obs changes the gain filters without a restart
+        // waits for an apply in progress, which would otherwise save over these with the levels it read first
+        public static void SetLevels(Context ctx, Dictionary<string, int> levels)
+        {
+            lock (SettingsLock)
+            {
+                Settings settings = Settings.Load(ctx);
+                settings.Levels = new Dictionary<string, int>(levels);
+                settings.Save(ctx);
+                AudioLevels.WriteFile(ctx, settings);
+
+                if (Obs.IsRunning(ctx) && !Send(ctx, LevelsCommand))
+                {
+                    throw new SetupException(OtherProfile);
+                }
             }
         }
 
@@ -199,6 +228,14 @@ namespace OBShadow
         }
 
         public static void Apply(Context ctx, Settings next)
+        {
+            lock (SettingsLock)
+            {
+                ApplyLocked(ctx, next);
+            }
+        }
+
+        private static void ApplyLocked(Context ctx, Settings next)
         {
             Settings current = Settings.Load(ctx);
             next.CopyLiveValues(current);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Web.Script.Serialization;
 
@@ -44,6 +45,9 @@ namespace OBShadow
         // records every goxlr channel instead of one default output, plus a track each when SeparateTracks is on
         public bool GoXlrTracks { get; set; }
 
+        // db up or down per channel, keyed like AudioLevels.Mic or "game"; missing means 0
+        public Dictionary<string, int> Levels { get; set; } = new Dictionary<string, int>();
+
         public bool StartAtLogin { get; set; } = true;
         // off by default: an admin obs loads its script and config from folders the user can write to,
         // so anything running as the user could use them to get admin without a uac prompt
@@ -85,12 +89,27 @@ namespace OBShadow
             return new JavaScriptSerializer().Serialize(this);
         }
 
+        public int LevelOf(string key)
+        {
+            return Levels != null && Levels.TryGetValue(key, out int db) ? AudioLevels.Clamp(db) : 0;
+        }
+
+        public void SetLevel(string key, int db)
+        {
+            if (Levels == null)
+            {
+                Levels = new Dictionary<string, int>();
+            }
+            Levels[key] = AudioLevels.Clamp(db);
+        }
+
         // these save the moment they change, so they never count as unapplied
         public void CopyLiveValues(Settings from)
         {
             ReplayEnabled = from.ReplayEnabled;
             RecordMic = from.RecordMic;
             KappaNoticeSeen = from.KappaNoticeSeen;
+            Levels = new Dictionary<string, int>(from.Levels ?? new Dictionary<string, int>());
         }
 
         public bool SameAs(Settings other)

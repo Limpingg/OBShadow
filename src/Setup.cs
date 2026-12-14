@@ -170,6 +170,7 @@ namespace OBShadow
             ProfileWriter.WriteAssets(ctx);
             ProfileWriter.WriteProfile(ctx, settings, encoder, canvas, goxlr);
             ProfileWriter.WriteCollection(ctx, settings, canvas, goxlr);
+            AudioLevels.WriteFile(ctx, settings);
         }
 
         // nobody's there to answer obs's safe mode question at login, so a leftover marker would stop recording

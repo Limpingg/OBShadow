@@ -42,6 +42,19 @@ namespace OBShadow
             return any ? found : null;
         }
 
+        public static string Id(GoXlrDevices goxlr, string channel)
+        {
+            switch (channel)
+            {
+                case "Game": return goxlr.GameId;
+                case "Chat": return goxlr.ChatId;
+                case "Music": return goxlr.MusicId;
+                case "System": return goxlr.SystemId;
+                case "Sample": return goxlr.SampleId;
+                default: return null;
+            }
+        }
+
         public static bool IsGoXlr(AudioDevice device)
         {
             return Mentions(device.Adapter) || Mentions(device.Name);

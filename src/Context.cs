@@ -19,6 +19,7 @@ namespace OBShadow
         public string SettingsPath => Path.Combine(AppDir, "settings.json");
         public string CommandPath => Path.Combine(AppDir, "command.txt");
         public string StatusPath => Path.Combine(AppDir, "status.txt");
+        public string LevelsPath => Path.Combine(AppDir, "levels.txt");
         public string UploadsPath => Path.Combine(AppDir, "uploads.json");
         public string ScriptPath => Path.Combine(AppDir, "obshadow.lua");
         public string SoundPath => Path.Combine(AppDir, "saved.wav");

@@ -28,6 +28,7 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 - **Sharing** lets you copy the video file, or upload it to kappa.lol and get a link you can paste anywhere.
 - **Microphone control** with device selection, an on/off toggle that works without restarting OBS, and optional RNNoise or Speex noise suppression.
 - **GoXLR support** records every GoXLR channel and your mic, not just the default output, with optional separate tracks for editing. See [GoXLR](#goxlr).
+- **Audio levels** turn each channel up or down in your clips, with live meters, without restarting OBS or stopping a recording. See [Audio levels](#audio-levels).
 - **Game or desktop capture**, with desktop capture available for games with strict anti-cheat.
 - **Hardware encoding** on NVIDIA, AMD and Intel, using H.264, HEVC or AV1 when your GPU supports it.
 - **One-click setup and removal**, using its own OBS profile so your existing profiles are left alone.
@@ -87,10 +88,20 @@ If you edit your clips, turn on **Settings > Audio > Separate audio tracks** to 
 | 6 | Mic (Chat Mic) |
 
 - Editors like DaVinci Resolve, Premiere or Audacity can use each track on its own. Windows' own players and the built-in preview may play only one track, often the mic, so leave separate tracks off unless you edit.
-- Audio is recorded from what Windows sends to each GoXLR channel, before the GoXLR mixes it. Moving a fader or pressing a mute button on the GoXLR may not change the recording.
+- Audio is recorded from what Windows sends to each GoXLR channel, before the GoXLR mixes it. Moving a fader or pressing a mute button on the GoXLR may not change the recording, so use [Audio levels](#audio-levels) to balance the channels in your clips.
 - The sampler has no track of its own because OBS records at most six. It's still in the mix.
 - With the microphone set to **Windows default**, OBShadow uses Chat Mic, not Broadcast Stream Mix, so your game and music aren't recorded twice. The overlay's microphone toggle mutes it everywhere.
 - Turn this on or off in **Settings > Audio > GoXLR tracks**. If no GoXLR is plugged in when you set up or apply settings, OBShadow uses normal desktop audio instead.
+
+## Audio levels
+
+**Settings > Levels** has a slider for each channel OBShadow records: Game, Chat, Music, System, Sample and your mic with a GoXLR, or Desktop audio and your mic without one. Each slider goes from -30 dB to +20 dB. The change applies as soon as you let go, even in the middle of a recording, and OBS doesn't restart.
+
+- The bar above each slider shows how loud that channel is right now, after your change. Green is comfortable, yellow is loud, and red is close to clipping.
+- If your voice is hard to hear in clips, turn the mic up until its bar reaches about the same height as the game's while you talk.
+- Double-click a slider, or drag it back to the mark, to return to 0 dB. You can also scroll over a slider to move it 1 dB at a time.
+- Levels only change your clips and recordings. What you hear through your headphones stays the same.
+- The mic's level is applied after noise suppression, so turning it up doesn't make the background noise harder to remove.
 
 ## Stretched resolutions
 

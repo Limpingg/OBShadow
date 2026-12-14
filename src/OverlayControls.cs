@@ -162,6 +162,209 @@ namespace OBShadow
         }
     }
 
+    // a level slider with a live meter above it. the fill runs from the 0 db mark to the knob, so boost and cut read at a glance
+    public sealed class LevelSlider : PaintedControl
+    {
+        private const float FloorDb = -60;
+        private const float WarnDb = -20;
+        private const float HotDb = -9;
+        private const float FallDbPerTick = 1.5f;
+
+        private static readonly Color Good = Color.FromArgb(34, 197, 94);
+        private static readonly Color Warn = Color.FromArgb(234, 179, 8);
+
+        private readonly int min;
+        private readonly int max;
+        private int value;
+        private float meterDb = FloorDb;
+        private bool dragging;
+
+        // while dragging, then once more when the change is done
+        public event EventHandler ValueChanged;
+        public event EventHandler ValueCommitted;
+
+        public LevelSlider(int min, int max)
+        {
+            this.min = min;
+            this.max = max;
+            Size = new Size(Ui.S(308), Ui.S(28));
+            Cursor = Cursors.Hand;
+        }
+
+        public int Value
+        {
+            get => value;
+            set => Change(ref this.value, Math.Max(min, Math.Min(max, value)));
+        }
+
+        // 0 to 1 and above, after the level is applied. it falls back slowly so short peaks stay readable
+        public void ShowPeak(float peak)
+        {
+            float db = peak > 0 ? (float)(20 * Math.Log10(peak)) : FloorDb;
+            db = Math.Max(FloorDb, Math.Min(0, db));
+            float next = Math.Max(db, meterDb - FallDbPerTick);
+            if (Math.Abs(next - meterDb) > 0.05f)
+            {
+                meterDb = next;
+                Invalidate();
+            }
+        }
+
+        private int TextWidth => Ui.S(64);
+        private int KnobSize => Ui.S(14);
+        private int Left0 => KnobSize / 2;
+        private int Right0 => Width - TextWidth - KnobSize / 2;
+        private int TrackY => Ui.S(20);
+
+        private int XFor(int db)
+        {
+            return Left0 + (int)Math.Round((Right0 - Left0) * (db - min) / (double)(max - min));
+        }
+
+        private int XForMeter(float db)
+        {
+            return Left0 + (int)Math.Round((Right0 - Left0) * (db - FloorDb) / -FloorDb);
+        }
+
+        private void SetFromX(int x)
+        {
+            double t = (x - Left0) / (double)Math.Max(1, Right0 - Left0);
+            int next = (int)Math.Round(min + t * (max - min));
+            if (next != Value)
+            {
+                Value = next;
+                ValueChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private void Commit()
+        {
+            ValueChanged?.Invoke(this, EventArgs.Empty);
+            ValueCommitted?.Invoke(this, EventArgs.Empty);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (Enabled && e.Button == MouseButtons.Left)
+            {
+                dragging = true;
+                SetFromX(e.X);
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (dragging)
+            {
+                SetFromX(e.X);
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (dragging)
+            {
+                dragging = false;
+                Commit();
+            }
+        }
+
+        // double click puts it back to 0 db, the mouse up that follows sends it
+        protected override void OnMouseDoubleClick(MouseEventArgs e)
+        {
+            base.OnMouseDoubleClick(e);
+            if (Enabled && e.Button == MouseButtons.Left)
+            {
+                Value = 0;
+            }
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (Enabled && !dragging)
+            {
+                int before = Value;
+                Value += e.Delta > 0 ? 1 : -1;
+                if (Value != before)
+                {
+                    Commit();
+                }
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics graphics = e.Graphics;
+            graphics.Clear(BackColor);
+            int alpha = Enabled ? 255 : 120;
+
+            // meter: dim zones for the whole range, lit up to the current level
+            int meterTop = Ui.S(2);
+            int meterHeight = Ui.S(5);
+            float[] edges = { FloorDb, WarnDb, HotDb, 0 };
+            Color[] colors = { Good, Warn, Theme.Danger };
+            for (int i = 0; i < colors.Length; i++)
+            {
+                int from = XForMeter(edges[i]);
+                int to = XForMeter(edges[i + 1]);
+                using (var dim = new SolidBrush(Color.FromArgb(45, colors[i])))
+                {
+                    graphics.FillRectangle(dim, from, meterTop, to - from, meterHeight);
+                }
+                int lit = Math.Min(to, XForMeter(meterDb));
+                if (lit > from)
+                {
+                    using (var bright = new SolidBrush(Color.FromArgb(alpha, colors[i])))
+                    {
+                        graphics.FillRectangle(bright, from, meterTop, lit - from, meterHeight);
+                    }
+                }
+            }
+
+            // track, with the part between 0 db and the knob filled in
+            int trackHeight = Ui.S(4);
+            int trackTop = TrackY - trackHeight / 2;
+            using (var track = new SolidBrush(Theme.Border))
+            {
+                graphics.FillRectangle(track, Left0, trackTop, Right0 - Left0, trackHeight);
+            }
+            int zero = XFor(0);
+            int knobX = XFor(value);
+            using (var fill = new SolidBrush(Color.FromArgb(alpha, Theme.Accent)))
+            {
+                graphics.FillRectangle(fill, Math.Min(zero, knobX), trackTop, Math.Abs(knobX - zero), trackHeight);
+            }
+            using (var tick = new Pen(Theme.Slash, Math.Max(1, Ui.S(2))))
+            {
+                graphics.DrawLine(tick, zero, TrackY - Ui.S(7), zero, TrackY + Ui.S(7));
+            }
+
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var knobBounds = new Rectangle(knobX - KnobSize / 2, TrackY - KnobSize / 2, KnobSize, KnobSize);
+            using (var knob = new SolidBrush(Color.FromArgb(alpha, Theme.Knob)))
+            {
+                graphics.FillEllipse(knob, knobBounds);
+            }
+            if (Enabled && (Hovered || dragging))
+            {
+                using (var ring = new Pen(Theme.AccentHover, Math.Max(1, Ui.S(2))))
+                {
+                    graphics.DrawEllipse(ring, knobBounds);
+                }
+            }
+            graphics.SmoothingMode = SmoothingMode.None;
+
+            string text = value > 0 ? "+" + value + " dB" : value + " dB";
+            var textBox = new Rectangle(Width - TextWidth, 0, TextWidth, Height);
+            TextRenderer.DrawText(graphics, text, Ui.Text(12.5F), textBox, value == 0 ? Theme.Muted : Theme.Text,
+                TextFormatFlags.Right | TextFormatFlags.Bottom | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        }
+    }
+
     public sealed class FlatCombo : ComboBox
     {
         private const int WmPaint = 0x000F;

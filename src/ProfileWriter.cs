@@ -12,6 +12,8 @@ namespace OBShadow
         private const string SceneName = "Clips";
         private const string GameSource = "Game";
         private const string DesktopSource = "Desktop";
+        public const string DesktopAudioSource = "Desktop Audio";
+        public const string MicSource = "Mic/Aux";
         private const string FallbackSaveHotkey = "Alt+F10";
 
         // with separate tracks, 1 is the mix, 2 is desktop, 3 is mic
@@ -136,12 +138,12 @@ ReplayBuffer={hotkey.ToObsJson()}
             if (goxlr != null)
             {
                 bool split = settings.SeparateTracks;
-                AddChannel(sources, items, canvas, "GoXLR Game", goxlr.GameId, MixTrack | (split ? Track(2) : 0));
-                AddChannel(sources, items, canvas, "GoXLR Chat", goxlr.ChatId, MixTrack | (split ? Track(3) : 0));
-                AddChannel(sources, items, canvas, "GoXLR Music", goxlr.MusicId, MixTrack | (split ? Track(4) : 0));
-                AddChannel(sources, items, canvas, "GoXLR System", goxlr.SystemId, MixTrack | (split ? Track(5) : 0));
+                AddChannel(sources, items, canvas, settings, goxlr, "Game", MixTrack | (split ? Track(2) : 0));
+                AddChannel(sources, items, canvas, settings, goxlr, "Chat", MixTrack | (split ? Track(3) : 0));
+                AddChannel(sources, items, canvas, settings, goxlr, "Music", MixTrack | (split ? Track(4) : 0));
+                AddChannel(sources, items, canvas, settings, goxlr, "System", MixTrack | (split ? Track(5) : 0));
                 // obs has no seventh track, so the sampler is only in the mix
-                AddChannel(sources, items, canvas, "GoXLR Sample", goxlr.SampleId, MixTrack);
+                AddChannel(sources, items, canvas, settings, goxlr, "Sample", MixTrack);
             }
 
             // the first item draws at the bottom so the game sits over the desktop
@@ -197,17 +199,23 @@ ReplayBuffer={hotkey.ToObsJson()}
             // with a goxlr the channel captures above already hear everything this would, twice over for system
             if (goxlr == null && settings.DesktopDevice != Settings.DeviceOff)
             {
-                collection["DesktopAudioDevice1"] = Source("wasapi_output_capture", "Desktop Audio", NewUuid(), Device(settings.DesktopDevice), settings.SeparateTracks ? SplitDesktopMixers : SingleTrack);
+                var desktop = Source("wasapi_output_capture", DesktopAudioSource, NewUuid(), Device(settings.DesktopDevice), settings.SeparateTracks ? SplitDesktopMixers : SingleTrack);
+                desktop["filters"] = new object[] { LevelFilter(settings.LevelOf(AudioLevels.Desktop)) };
+                collection["DesktopAudioDevice1"] = desktop;
             }
 
             // always there and just muted, so the overlay can flip it without restarting obs
             // the lua script mutes output channel 3, which is this slot, so the mic toggle covers the mix track too
-            var mic = Source("wasapi_input_capture", "Mic/Aux", NewUuid(), Device(MicDevice(settings, goxlr)), MicMixers(settings, goxlr));
+            var mic = Source("wasapi_input_capture", MicSource, NewUuid(), Device(MicDevice(settings, goxlr)), MicMixers(settings, goxlr));
             mic["muted"] = !settings.RecordMic;
+            var micFilters = new List<object>();
             if (settings.NoiseSuppression != Settings.NoiseOff)
             {
-                mic["filters"] = new object[] { NoiseFilter(settings.NoiseSuppression) };
+                micFilters.Add(NoiseFilter(settings.NoiseSuppression));
             }
+            // after noise suppression, so a boost doesn't hand it louder noise to clean up
+            micFilters.Add(LevelFilter(settings.LevelOf(AudioLevels.Mic)));
+            mic["filters"] = micFilters;
             collection["AuxAudioDevice1"] = mic;
 
             var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -248,19 +256,35 @@ ReplayBuffer={hotkey.ToObsJson()}
             return 1 << (number - 1);
         }
 
-        private static void AddChannel(List<object> sources, List<object> items, DisplayInfo canvas, string name, string deviceId, int mixers)
+        public static string GoXlrSource(string channel)
         {
+            return "GoXLR " + channel;
+        }
+
+        private static void AddChannel(List<object> sources, List<object> items, DisplayInfo canvas, Settings settings, GoXlrDevices goxlr, string channel, int mixers)
+        {
+            string deviceId = GoXlr.Id(goxlr, channel);
             if (string.IsNullOrEmpty(deviceId))
             {
                 return;
             }
+            string name = GoXlrSource(channel);
             string uuid = NewUuid();
-            sources.Add(Source("wasapi_output_capture", name, uuid, Device(deviceId), mixers));
+            var source = Source("wasapi_output_capture", name, uuid, Device(deviceId), mixers);
+            source["filters"] = new object[] { LevelFilter(settings.LevelOf(AudioLevels.GoXlrKey(channel))) };
+            sources.Add(source);
             items.Add(SceneItem(items.Count + 1, name, uuid, canvas));
         }
 
+        // every audio source gets one, even at 0 db, so the lua script can change it while obs runs
+        private static Dictionary<string, object> LevelFilter(int db)
+        {
+            var settings = new Dictionary<string, object> { { "db", (double)db } };
+            return Source("gain_filter", AudioLevels.FilterName, NewUuid(), settings, 0);
+        }
+
         // windows' default mic on a goxlr is often the stream mix, which has everything in it, so default means chat mic there
-        private static string MicDevice(Settings settings, GoXlrDevices goxlr)
+        public static string MicDevice(Settings settings, GoXlrDevices goxlr)
         {
             bool useChatMic = goxlr != null && goxlr.ChatMicId != null && settings.MicDevice == Settings.DeviceDefault;
             return useChatMic ? goxlr.ChatMicId : settings.MicDevice;

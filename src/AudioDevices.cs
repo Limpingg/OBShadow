@@ -65,6 +65,40 @@ namespace OBShadow
             return devices;
         }
 
+        // everything that talks to windows audio goes through here: .net reuses the first wrapper it made for the
+        // enumerator, so a second [ComImport] class with the same guid elsewhere fails to cast
+        internal static IDevice Open(string id)
+        {
+            var enumerator = (IDeviceEnumerator)new DeviceEnumerator();
+            Marshal.ThrowExceptionForHR(enumerator.GetDevice(id, out IDevice device));
+            return device;
+        }
+
+        // console for outputs and communications for mics, null when there's no such device
+        internal static string DefaultId(bool output)
+        {
+            try
+            {
+                var enumerator = (IDeviceEnumerator)new DeviceEnumerator();
+                if (enumerator.GetDefaultAudioEndpoint(output ? Render : Capture, output ? 0 : 2, out IDevice device) != 0)
+                {
+                    return null;
+                }
+                try
+                {
+                    return device.GetId(out string id) == 0 ? id : null;
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(device);
+                }
+            }
+            catch (Exception e) when (e is COMException || e is InvalidCastException)
+            {
+                return null;
+            }
+        }
+
         private static AudioDevice Describe(IDevice device, string id)
         {
             var described = new AudioDevice { Id = id, Name = id };
@@ -115,6 +149,12 @@ namespace OBShadow
         {
             [PreserveSig]
             int EnumAudioEndpoints(int flow, int stateMask, out IDeviceCollection devices);
+
+            [PreserveSig]
+            int GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
+
+            [PreserveSig]
+            int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IDevice device);
         }
 
         [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -128,7 +168,7 @@ namespace OBShadow
         }
 
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IDevice
+        internal interface IDevice
         {
             [PreserveSig]
             int Activate(ref Guid iid, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object instance);
@@ -141,7 +181,7 @@ namespace OBShadow
         }
 
         [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IPropertyStore
+        internal interface IPropertyStore
         {
             [PreserveSig]
             int GetCount(out int count);
@@ -154,14 +194,14 @@ namespace OBShadow
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct PropertyKey
+        internal struct PropertyKey
         {
             public Guid Format;
             public int Id;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct PropVariant
+        internal struct PropVariant
         {
             public ushort Type;
             public ushort Reserved1;
