@@ -28,6 +28,15 @@ namespace OBShadow
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            // anything missed elsewhere goes to the log with a plain message, instead of .NET's crash dialog
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, e) =>
+            {
+                ctx.Log(e.Exception.ToString());
+                MessageBox.Show("Something went wrong: " + e.Exception.Message + Environment.NewLine + Environment.NewLine + "Details are in " + ctx.LogPath,
+                    Context.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+
             if (args.Contains("--tray"))
             {
                 return Companion.Run(ctx, args.Contains("--login"));
@@ -49,11 +58,11 @@ namespace OBShadow
             {
                 if (action == "remove")
                 {
-                    Setup.Remove(ctx, _ => false, finishWithoutAdmin: true);
+                    Setup.Remove(ctx, _ => true, finishWithoutAdmin: true);
                 }
                 else
                 {
-                    Setup.Install(ctx, _ => false);
+                    Setup.Install(ctx, _ => true);
                 }
                 return 0;
             }

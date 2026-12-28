@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Web.Script.Serialization;
@@ -62,9 +63,28 @@ namespace OBShadow
 
         public static Settings Load(Context ctx)
         {
-            Settings settings = File.Exists(ctx.SettingsPath)
-                ? new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(ctx.SettingsPath))
-                : new Settings();
+            Settings settings = null;
+            for (int attempt = 0; attempt < 3 && settings == null; attempt++)
+            {
+                try
+                {
+                    settings = File.Exists(ctx.SettingsPath)
+                        ? new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(ctx.SettingsPath)) ?? new Settings()
+                        : new Settings();
+                }
+                catch (IOException)
+                {
+                    // another part of the app is saving right now
+                    System.Threading.Thread.Sleep(30);
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+                {
+                    // damaged, say by a power cut mid-save. defaults beat never opening again
+                    ctx.Log("settings.json couldn't be read, using defaults: " + e.Message);
+                    settings = new Settings();
+                }
+            }
+            settings = settings ?? new Settings();
             if (string.IsNullOrEmpty(settings.ClipsDir))
             {
                 settings.ClipsDir = ctx.ClipsDir;
@@ -79,7 +99,17 @@ namespace OBShadow
         public void Save(Context ctx)
         {
             Directory.CreateDirectory(ctx.AppDir);
-            File.WriteAllText(ctx.SettingsPath, ToJson());
+            // written beside it and swapped in, so a crash mid-save leaves the old file, not half a new one
+            string temp = ctx.SettingsPath + ".tmp";
+            File.WriteAllText(temp, ToJson());
+            if (File.Exists(ctx.SettingsPath))
+            {
+                File.Replace(temp, ctx.SettingsPath, null);
+            }
+            else
+            {
+                File.Move(temp, ctx.SettingsPath);
+            }
         }
 
         public Settings Clone()

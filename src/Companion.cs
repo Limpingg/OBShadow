@@ -246,8 +246,15 @@ namespace OBShadow
         {
             overlay?.CloseIfIdle();
             string folder = Settings.Load(ctx).ClipsDir;
-            Directory.CreateDirectory(folder);
-            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception)
+            {
+                tray.ShowBalloonTip(5000, Context.AppName, $"Couldn't open {folder}. Is the drive plugged in?", ToolTipIcon.Warning);
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -291,17 +298,26 @@ namespace OBShadow
         }
 
         // null when it's already the newest, otherwise a message safe to show
-        public async Task<string> CheckForUpdate()
+        public Task<string> CheckForUpdate()
         {
-            if (checkingUpdate)
+            // a check already on its way answers this one too, so "Check now" never reports early
+            if (updateCheck == null || updateCheck.IsCompleted)
             {
-                return null;
+                updateCheck = RunUpdateCheck();
             }
+            return updateCheck;
+        }
+
+        private Task<string> updateCheck;
+
+        private async Task<string> RunUpdateCheck()
+        {
             checkingUpdate = true;
             UpdateInfo found = null;
             string failure = await Ui.RunSafely(ctx, () => found = Updater.Check());
             checkingUpdate = false;
-            nextUpdateCheck = DateTime.UtcNow + UpdateCheckEvery;
+            // offline at login shouldn't mean waiting a whole day for the next look
+            nextUpdateCheck = DateTime.UtcNow + (failure == null ? UpdateCheckEvery : TimeSpan.FromHours(1));
             if (failure == null && found != null)
             {
                 bool isNew = AvailableUpdate == null || AvailableUpdate.Version != found.Version;

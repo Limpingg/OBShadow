@@ -183,8 +183,16 @@ namespace OBShadow
 
         private void OpenClips()
         {
-            Directory.CreateDirectory(ctx.ClipsDir);
-            Process.Start(new ProcessStartInfo(ctx.ClipsDir) { UseShellExecute = true })?.Dispose();
+            string folder = Settings.Load(ctx).ClipsDir;
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show(this, $"Couldn't open {folder}. Is the drive plugged in?", Context.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
     }
 }

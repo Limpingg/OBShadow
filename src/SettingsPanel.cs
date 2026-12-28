@@ -184,6 +184,7 @@ namespace OBShadow
         private void UpdateChannelNames()
         {
             bool changed = false;
+            AudioApps.ForgetNames();
             foreach (LevelRow row in levelRows.Where(r => r.ShowsApps))
             {
                 changed |= AudioApps.Remember(channelApps, row.Key, AudioApps.Playing(row.DeviceId));

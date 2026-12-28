@@ -105,6 +105,17 @@ namespace OBShadow
         // false means nothing picked it up, usually obs is on a different profile
         public static bool Send(Context ctx, string command)
         {
+            // there's one command file, so a second command sent before the script read the first would replace it
+            lock (SendLock)
+            {
+                return SendLocked(ctx, command);
+            }
+        }
+
+        private static readonly object SendLock = new object();
+
+        private static bool SendLocked(Context ctx, string command)
+        {
             Directory.CreateDirectory(ctx.AppDir);
             string temp = ctx.CommandPath + ".tmp";
             File.WriteAllText(temp, command);
@@ -244,6 +255,15 @@ namespace OBShadow
                 throw new SetupException("Stop recording first, applying these changes restarts OBS.");
             }
             State state = State.Load(ctx);
+
+            // checked before obs is closed, or a missing drive would leave it closed and nothing recording
+            foreach (string folder in new[] { next.ClipsDir, next.RecordingsDir })
+            {
+                if (current.NeedsObsRestart(next) && !Setup.FolderAvailable(folder))
+                {
+                    throw new SetupException($"{folder} isn't available. Plug the drive back in or pick another folder, then apply again.");
+                }
+            }
 
             if (current.RunAsAdmin != next.RunAsAdmin && !ctx.IsSandbox)
             {

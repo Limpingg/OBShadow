@@ -19,6 +19,12 @@ namespace OBShadow
         private static readonly HashSet<string> Ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "obs64", "obs32", "OBShadow", "audiodg" };
         private static readonly Dictionary<int, string> Names = new Dictionary<int, string>();
 
+        // process ids get reused once an app closes, so names are only trusted for one round of lookups
+        public static void ForgetNames()
+        {
+            Names.Clear();
+        }
+
         // friendly names of apps with a stream running on this output, empty if none or on any error
         public static List<string> Playing(string deviceId)
         {

@@ -90,25 +90,32 @@ namespace OBShadow
                 // with obs closed, one look a second is plenty
                 if (DateTime.UtcNow < nextScanUtc)
                 {
-                    return 0;
+                    return uncachedId;
                 }
                 nextScanUtc = DateTime.UtcNow.AddSeconds(1);
+                uncachedId = 0;
                 foreach (Process process in Process.GetProcessesByName("obs64"))
                 {
                     using (process)
                     {
-                        if (cachedHandle == IntPtr.Zero)
+                        if (cachedHandle != IntPtr.Zero)
                         {
-                            IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation, false, process.Id);
-                            if (handle != IntPtr.Zero)
-                            {
-                                cachedHandle = handle;
-                                cachedId = process.Id;
-                            }
+                            continue;
+                        }
+                        IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation, false, process.Id);
+                        if (handle != IntPtr.Zero)
+                        {
+                            cachedHandle = handle;
+                            cachedId = process.Id;
+                        }
+                        else if (uncachedId == 0)
+                        {
+                            // an admin obs can refuse the handle. it's still running, it just gets looked up each second
+                            uncachedId = process.Id;
                         }
                     }
                 }
-                return cachedId;
+                return cachedHandle != IntPtr.Zero ? cachedId : uncachedId;
             }
         }
 
@@ -124,6 +131,7 @@ namespace OBShadow
         private static readonly object CacheLock = new object();
         private static IntPtr cachedHandle;
         private static int cachedId;
+        private static int uncachedId;
         private static DateTime nextScanUtc = DateTime.MinValue;
         private const uint Synchronize = 0x00100000;
         private const uint WaitTimeout = 0x00000102;

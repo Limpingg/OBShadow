@@ -26,6 +26,22 @@ namespace OBShadow
 
         public static string Install(Context ctx, Func<string, bool> confirm)
         {
+            try
+            {
+                return InstallCore(ctx, confirm);
+            }
+            finally
+            {
+                // setup quits the tray first. whether this worked, failed or was cancelled, the hotkeys come back
+                if (!ctx.IsSandbox && IsInstalled(ctx))
+                {
+                    Companion.EnsureRunning(ctx);
+                }
+            }
+        }
+
+        private static string InstallCore(Context ctx, Func<string, bool> confirm)
+        {
             Directory.CreateDirectory(ctx.AppDir);
             State state = State.Load(ctx);
             bool firstSetup = !File.Exists(ctx.SettingsPath);
@@ -45,9 +61,6 @@ namespace OBShadow
                 ctx.Report("Your mic is a Bluetooth headset, so mic recording starts off. Turning it on makes Bluetooth headsets switch to lower-quality call audio. Turn it on from the overlay if you want it.");
             }
 
-            // a clips folder on a drive that's been unplugged would stop setup with a confusing error
-            settings.ClipsDir = UsableFolder(ctx, settings.ClipsDir, ctx.ClipsDir, "clips");
-            settings.RecordingsDir = UsableFolder(ctx, settings.RecordingsDir, ctx.RecordingsDir, "recordings");
 
             ctx.Report("Checking OBS");
             bool closeObs = AskToCloseObs(ctx, confirm);
@@ -63,19 +76,7 @@ namespace OBShadow
             {
                 Companion.RequestQuit();
                 ctx.Report("Waiting for admin approval (installing OBS can take a minute)");
-                try
-                {
-                    Elevated.Request(ctx, Elevated.ModeSetup, closeObs, settings);
-                }
-                catch (SetupException)
-                {
-                    // declined or failed: nothing changed, so the hotkeys from before should keep working
-                    if (IsInstalled(ctx))
-                    {
-                        Companion.EnsureRunning(ctx);
-                    }
-                    throw;
-                }
+                Elevated.Request(ctx, Elevated.ModeSetup, closeObs, settings);
             }
 
             string root = Obs.FindRoot(ctx);
@@ -100,7 +101,12 @@ namespace OBShadow
             }
 
             ctx.Report("Creating the OBS profile");
-            WriteObsConfig(ctx, settings, state, root);
+            // a folder on an unplugged drive would stop setup with a confusing error. this run records to
+            // Videos instead, and the saved choice stays so it's used again once the drive is back
+            Settings recording = settings.Clone();
+            recording.ClipsDir = UsableFolder(ctx, settings.ClipsDir, ctx.ClipsDir, "clips");
+            recording.RecordingsDir = UsableFolder(ctx, settings.RecordingsDir, ctx.RecordingsDir, "recordings");
+            WriteObsConfig(ctx, recording, state, root);
             state.ProfileWritten = true;
             UpdateUserIni(ctx, state);
             settings.Save(ctx);
@@ -128,7 +134,7 @@ namespace OBShadow
                 Companion.EnsureRunning(ctx);
             }
 
-            string message = $"Done. Press {settings.SaveHotkey} to save a clip and {settings.OverlayHotkey} for settings. Clips go to {settings.ClipsDir}. OBS runs hidden by the clock, you don't need to open it.";
+            string message = $"Done. Press {settings.SaveHotkey} to save a clip and {settings.OverlayHotkey} for settings. Clips go to {recording.ClipsDir}. OBS runs hidden by the clock, you don't need to open it.";
             if (state.EncoderBrand == Encoders.BrandNvidia)
             {
                 // both would record the same game, costing fps twice and fighting over the same hotkeys
@@ -312,10 +318,16 @@ namespace OBShadow
             return mic?.Name != null && mic.Name.IndexOf("Hands-Free", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
-        private static string UsableFolder(Context ctx, string folder, string fallback, string what)
+        // the drive or network share the folder lives on is there
+        public static bool FolderAvailable(string folder)
         {
             string root = string.IsNullOrEmpty(folder) ? null : Path.GetPathRoot(folder);
-            if (root != null && (root.StartsWith(@"\\") || Directory.Exists(root)))
+            return root != null && (root.StartsWith(@"\\") || Directory.Exists(root));
+        }
+
+        private static string UsableFolder(Context ctx, string folder, string fallback, string what)
+        {
+            if (FolderAvailable(folder))
             {
                 return folder;
             }
