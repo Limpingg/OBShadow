@@ -29,6 +29,8 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 - **Microphone control** with device selection, an on/off toggle that works without restarting OBS, and optional RNNoise or Speex noise suppression.
 - **GoXLR support** records every GoXLR channel and your mic, not just the default output, with optional separate tracks for editing. See [GoXLR](#goxlr).
 - **Audio levels** turn each channel up or down in your clips, with live meters, without restarting OBS or stopping a recording. See [Audio levels](#audio-levels).
+- **Best for my PC** reads your graphics card, processor, memory and monitor, and picks the encoder, resolution, frame rate, quality and replay length that keep games smooth with good-looking clips. It runs on first setup and is one click in Settings > Video.
+- **Light in game**: recording runs on your graphics card's video chip, capture is capped to the recording frame rate even when your game runs at 300+ fps, and OBShadow never changes which CPU cores or priority OBS uses, so tools like Process Lasso stay in charge.
 - **Game or desktop capture**, with desktop capture available for games with strict anti-cheat.
 - **Hardware encoding** on NVIDIA, AMD and Intel, using H.264, HEVC or AV1 when your GPU supports it.
 - **One-click setup and removal**, using its own OBS profile so your existing profiles are left alone.

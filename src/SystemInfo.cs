@@ -12,6 +12,7 @@ namespace OBShadow
         public int Height { get; set; }
         public string MonitorId { get; set; }
         public bool IsPrimary { get; set; }
+        public int RefreshHz { get; set; }
     }
 
     public static class SystemInfo
@@ -83,6 +84,42 @@ namespace OBShadow
             return Math.Max(MinimumMemoryMb, Math.Min(wanted, MaximumMemoryMb));
         }
 
+        public static int TotalMemoryGb()
+        {
+            var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
+            return GlobalMemoryStatusEx(ref status) ? (int)Math.Round(status.TotalPhysical / 1073741824.0) : 0;
+        }
+
+        // the card driving the main monitor, like "NVIDIA GeForce RTX 4090"
+        public static string MainGpuName()
+        {
+            var adapter = NewDevice();
+            for (uint i = 0; EnumDisplayDevicesW(null, i, ref adapter, 0); i++)
+            {
+                if ((adapter.StateFlags & PrimaryDevice) != 0)
+                {
+                    return adapter.DeviceString?.Trim();
+                }
+                adapter = NewDevice();
+            }
+            return null;
+        }
+
+        public static string CpuName()
+        {
+            try
+            {
+                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+                {
+                    return (key?.GetValue("ProcessorNameString") as string)?.Trim();
+                }
+            }
+            catch (Exception e) when (e is System.Security.SecurityException || e is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
         private static DisplayInfo Describe(string adapterName)
         {
             var mode = new DevMode { Size = (short)Marshal.SizeOf(typeof(DevMode)) };
@@ -93,7 +130,7 @@ namespace OBShadow
 
             var monitor = NewDevice();
             string monitorId = EnumDisplayDevicesW(adapterName, 0, ref monitor, GetDeviceInterfaceName) ? monitor.DeviceID : "";
-            return new DisplayInfo { Width = mode.PelsWidth, Height = mode.PelsHeight, MonitorId = monitorId };
+            return new DisplayInfo { Width = mode.PelsWidth, Height = mode.PelsHeight, MonitorId = monitorId, RefreshHz = mode.DisplayFrequency };
         }
 
         private static DisplayDevice NewDevice()

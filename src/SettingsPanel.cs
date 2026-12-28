@@ -11,13 +11,13 @@ namespace OBShadow
     {
         // wide enough that six tabs fit an icon and a word each
         public const int PageWidth = 588;
-        public const int PageHeight = 472;
+        public const int PageHeight = 524;
 
         private const int Inset = Space.PageEdge;
         private const int TabTop = Space.MD;
         private const int TabHeight = 36;
         private const int PanelTop = 64;
-        private const int PanelHeight = 324;
+        private const int PanelHeight = 376;
         private const int FooterGap = Space.LG;
         private const int LabelWidth = 170;
         private const int ControlLeft = 180;
@@ -43,6 +43,12 @@ namespace OBShadow
         private Label captureHelp;
         private FlatCombo monitorCombo;
         private FlatCombo desktopCombo;
+        private FlatCombo clipCombo;
+        private FlatCombo qualityCombo;
+        private FlatCombo fpsCombo;
+        private FlatCombo resolutionCombo;
+        private FlatCombo codecCombo;
+        private FlatCombo noiseCombo;
         private bool goxlrPresent;
 
         // levels apply the moment a slider lets go, so they live outside the draft and skip the apply button
@@ -256,7 +262,7 @@ namespace OBShadow
             Panel panel = NewPage();
             int y = 0;
 
-            AddRow(panel, ref y, "Clip length", NewCombo(new[]
+            AddRow(panel, ref y, "Clip length", clipCombo = NewCombo(new[]
             {
                 new Choice("30 seconds", 30),
                 new Choice("1 minute", 60),
@@ -277,6 +283,17 @@ namespace OBShadow
         {
             Panel panel = NewPage();
             int y = 0;
+
+            // one click for settings that suit this pc. it fills in the choices below; nothing changes until Apply
+            panel.Controls.Add(NewLabel("Not sure?", new Point(0, y + Ui.S(10)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
+            var best = new ActionButton("Best for my PC", Icons.Bolt)
+            {
+                Location = new Point(Ui.S(ControlLeft), y),
+                Size = new Size(Ui.S(ControlWidth), Ui.S(Space.Control)),
+            };
+            best.Click += (_, __) => PickBestSettings();
+            panel.Controls.Add(best);
+            y += Ui.S(Space.Control + Space.SM);
 
             AddRow(panel, ref y, "Capture", NewCombo(new[]
             {
@@ -299,7 +316,7 @@ namespace OBShadow
             monitorCombo = NewCombo(monitors, currentMonitor, value => draft.MonitorId = (string)value);
             AddRow(panel, ref y, "Monitor to record", monitorCombo);
 
-            AddRow(panel, ref y, "Quality", NewCombo(new[]
+            AddRow(panel, ref y, "Quality", qualityCombo = NewCombo(new[]
             {
                 new Choice("Highest (big files)", 16),
                 new Choice("High", 20),
@@ -307,7 +324,7 @@ namespace OBShadow
                 new Choice("Low (small files)", 28),
             }, draft.Quality, value => draft.Quality = (int)value));
 
-            AddRow(panel, ref y, "Frame rate", NewCombo(new[]
+            AddRow(panel, ref y, "Frame rate", fpsCombo = NewCombo(new[]
             {
                 new Choice("30 fps", 30),
                 new Choice("60 fps", 60),
@@ -323,7 +340,7 @@ namespace OBShadow
                     resolutions.Add(new Choice(height + "p", height));
                 }
             }
-            AddRow(panel, ref y, "Resolution", NewCombo(resolutions.ToArray(), draft.OutputHeight, value => draft.OutputHeight = (int)value));
+            AddRow(panel, ref y, "Resolution", resolutionCombo = NewCombo(resolutions.ToArray(), draft.OutputHeight, value => draft.OutputHeight = (int)value));
 
             State state = State.Load(ctx);
             var codecs = new List<Choice>();
@@ -340,7 +357,7 @@ namespace OBShadow
                 }
             }
             codecs.Add(new Choice("CPU x264 (heavy, can lower game fps)", Encoders.CodecCpu));
-            AddRow(panel, ref y, "Encoder", NewCombo(codecs.ToArray(), draft.Codec, value => draft.Codec = (string)value));
+            AddRow(panel, ref y, "Encoder", codecCombo = NewCombo(codecs.ToArray(), draft.Codec, value => draft.Codec = (string)value));
 
             AddToggleRow(panel, ref y, "Stretch 4:3 games", draft.StretchGame, value => draft.StretchGame = value);
             AddHelp(panel, ref y, "Fills the frame, like stretched res. Off adds bars.");
@@ -358,7 +375,7 @@ namespace OBShadow
             mics.AddRange(AudioDevices.Microphones().Select(d => new Choice(d.Name, d.Id)));
             AddRow(panel, ref y, "Microphone", NewCombo(mics.ToArray(), draft.MicDevice, value => draft.MicDevice = (string)value));
 
-            AddRow(panel, ref y, "Mic noise suppression", NewCombo(new[]
+            AddRow(panel, ref y, "Mic noise suppression", noiseCombo = NewCombo(new[]
             {
                 new Choice("Off", Settings.NoiseOff),
                 new Choice("RNNoise (better quality, more CPU)", Settings.NoiseRnnoise),
@@ -494,6 +511,34 @@ namespace OBShadow
             updating = false;
             updateButton.Enabled = true;
             ShowUpdateButton();
+        }
+
+        private void PickBestSettings()
+        {
+            Settings picked = draft.Clone();
+            TuningResult result = Tuning.Apply(picked, State.Load(ctx));
+            SelectValue(codecCombo, picked.Codec);
+            SelectValue(resolutionCombo, picked.OutputHeight);
+            SelectValue(fpsCombo, picked.Fps);
+            SelectValue(qualityCombo, picked.Quality);
+            SelectValue(clipCombo, picked.ClipSeconds);
+            SelectValue(noiseCombo, picked.NoiseSuppression);
+            ShowMessage(draft.SameAs(saved)
+                ? "These are already the best settings for " + result.Hardware + "."
+                : "Picked for " + result.Hardware + ". Click Apply to use them.");
+        }
+
+        // moving a combo runs its own handler, so the draft and the apply button follow
+        private static void SelectValue(FlatCombo combo, object value)
+        {
+            for (int i = 0; i < combo.Items.Count; i++)
+            {
+                if (Equals(((Choice)combo.Items[i]).Value, value))
+                {
+                    combo.SelectedIndex = i;
+                    return;
+                }
+            }
         }
 
         private void UpdateCaptureHelp()

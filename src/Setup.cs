@@ -92,12 +92,12 @@ namespace OBShadow
 
             ctx.Report("Checking your graphics card");
             DetectEncoder(ctx, state, root);
-            // recording on the processor competes with the game for it, so a lighter default keeps fps up
-            if (firstSetup && state.EncoderBrand == Encoders.BrandCpu)
+            // first time only: pick recording settings that suit this pc. later runs keep what the user chose
+            if (firstSetup)
             {
-                settings.OutputHeight = 720;
-                settings.Fps = 30;
-                ctx.Report("Clips are set to 720p at 30 fps to keep your game smooth. You can raise this in Settings > Video.");
+                TuningResult tuned = Tuning.Apply(settings, state);
+                ctx.Report("Found " + tuned.Hardware);
+                ctx.Report("Picked " + tuned.Picked + ". Change any of it in Settings.");
             }
 
             ctx.Report("Creating the OBS profile");

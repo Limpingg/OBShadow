@@ -39,6 +39,7 @@ namespace OBShadow
         public const string Power = "\uE7E8";
         public const string Overlay = "\uE8A0";
         public const string Setup = "\uE90F";
+        public const string Bolt = "\uE945";
     }
 
     // one spacing scale for the whole app, everything sits on a 4px grid
