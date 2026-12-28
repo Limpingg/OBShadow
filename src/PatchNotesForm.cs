@@ -12,6 +12,12 @@ namespace OBShadow
     // the notes ship inside the exe, so this never goes online and costs nothing until it's opened
     public sealed class PatchNotesForm : Form
     {
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Ui.RoundWindow(Handle);
+        }
+
         private const int NotesWidth = 520;
         private const int NotesHeight = 420;
 

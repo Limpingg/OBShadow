@@ -10,19 +10,24 @@ namespace OBShadow
     // and every 1px line, outline and divider is Border
     public static class Theme
     {
-        public static readonly Color Background = Color.FromArgb(24, 24, 27);
-        public static readonly Color Panel = Color.FromArgb(39, 39, 42);
-        public static readonly Color Bar = Color.FromArgb(31, 31, 35);
-        public static readonly Color Hover = Color.FromArgb(48, 48, 52);
-        public static readonly Color Border = Color.FromArgb(63, 63, 70);
-        public static readonly Color Slash = Color.FromArgb(113, 113, 122);
-        public static readonly Color Text = Color.FromArgb(244, 244, 245);
-        public static readonly Color Muted = Color.FromArgb(161, 161, 170);
+        // spindle's dark greys with obshadow's purple. surfaces step up one shade per layer, and hover is one more
+        public static readonly Color Background = Color.FromArgb(0x0f, 0x11, 0x14);
+        public static readonly Color Bar = Color.FromArgb(0x15, 0x18, 0x1c);
+        public static readonly Color Panel = Color.FromArgb(0x1d, 0x21, 0x27);
+        public static readonly Color Hover = Color.FromArgb(0x26, 0x2b, 0x33);
+        public static readonly Color Active = Color.FromArgb(0x2f, 0x35, 0x3f);
+        // a quiet hairline that separates or bounds something to read. never means "press me"
+        public static readonly Color Border = Color.FromArgb(0x2a, 0x2f, 0x37);
+        // the edge on something to use: a button, a chip, a field
+        public static readonly Color Outline = Color.FromArgb(0x4a, 0x51, 0x5b);
+        public static readonly Color Slash = Color.FromArgb(0x84, 0x8d, 0x99);
+        public static readonly Color Text = Color.FromArgb(0xf2, 0xf4, 0xf6);
+        public static readonly Color Muted = Color.FromArgb(0xa9, 0xb1, 0xbc);
         public static readonly Color Accent = Color.FromArgb(109, 94, 245);
         public static readonly Color AccentHover = Color.FromArgb(124, 110, 247);
         public static readonly Color Knob = Color.FromArgb(250, 250, 250);
-        public static readonly Color Danger = Color.FromArgb(239, 68, 68);
-        public static readonly Color ErrorText = Color.FromArgb(252, 165, 165);
+        public static readonly Color Danger = Color.FromArgb(0xf5, 0x71, 0x7f);
+        public static readonly Color ErrorText = Color.FromArgb(0xf8, 0xa3, 0xab);
         public static readonly Color FolderBack = Color.FromArgb(79, 63, 208);
         public static readonly Color FolderEdge = Color.FromArgb(141, 130, 248);
     }
@@ -143,7 +148,7 @@ namespace OBShadow
                 path.AddArc(0, 0, height, height, 90, 180);
                 path.AddArc(width - height, 0, height, height, 270, 180);
                 path.CloseFigure();
-                Color track = isOn ? Theme.Accent : Theme.Border;
+                Color track = isOn ? Theme.Accent : Theme.Active;
                 if (!Enabled)
                 {
                     track = Color.FromArgb(120, track);
@@ -335,7 +340,7 @@ namespace OBShadow
             // track, with the part between 0 db and the knob filled in
             int trackHeight = Ui.S(4);
             int trackTop = TrackY - trackHeight / 2;
-            using (var track = new SolidBrush(Theme.Border))
+            using (var track = new SolidBrush(Theme.Active))
             {
                 graphics.FillRectangle(track, Left0, trackTop, Right0 - Left0, trackHeight);
             }
@@ -399,7 +404,6 @@ namespace OBShadow
                 return;
             }
             using (Graphics graphics = Graphics.FromHwnd(Handle))
-            using (var border = new Pen(Theme.Border))
             using (var inner = new Pen(Theme.Panel))
             using (var fill = new SolidBrush(Theme.Panel))
             using (var arrow = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.5F * Ui.Scale))
@@ -409,7 +413,16 @@ namespace OBShadow
                 graphics.FillRectangle(fill, box.Right - width - 1, box.Top + 1, width, box.Height - 2);
                 // a disabled combo gets a white edge just inside the border
                 graphics.DrawRectangle(inner, box.Left + 1, box.Top + 1, box.Width - 3, box.Height - 3);
-                graphics.DrawRectangle(border, box.Left, box.Top, box.Width - 1, box.Height - 1);
+                // windows draws a square box, so the corners outside the rounding get the color behind it
+                var edge = new Rectangle(box.Left, box.Top, box.Width - 1, box.Height - 1);
+                using (GraphicsPath rounded = Ui.Round(edge, Ui.S(Radius.MD)))
+                using (var outside = new Region(box))
+                using (var behind = new SolidBrush(Parent?.BackColor ?? Theme.Background))
+                {
+                    outside.Exclude(rounded);
+                    graphics.FillRegion(behind, outside);
+                }
+                Ui.DrawRound(graphics, Theme.Outline, edge, Ui.S(Radius.MD));
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 int centerX = box.Right - width / 2 - 1;
                 int centerY = box.Height / 2;
@@ -483,13 +496,13 @@ namespace OBShadow
             Inner.SetBounds(pad, (Height - Inner.Height) / 2, Math.Max(1, Width - pad * 2), Inner.Height);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void OnPaintBackground(PaintEventArgs e)
         {
-            base.OnPaint(e);
-            using (var pen = new Pen(Theme.Border))
-            {
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-            }
+            // the corners outside the rounding show what's behind the field
+            e.Graphics.Clear(Parent?.BackColor ?? Theme.Background);
+            var box = new Rectangle(0, 0, Width - 1, Height - 1);
+            Ui.FillRound(e.Graphics, Theme.Panel, box, Ui.S(Radius.MD));
+            Ui.DrawRound(e.Graphics, Theme.Outline, box, Ui.S(Radius.MD));
         }
     }
 
@@ -596,14 +609,15 @@ namespace OBShadow
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
             if (Boxed)
             {
+                // paired with a field, so it takes the field's corners and edge
                 Ui.FillRound(graphics, Hovered ? Theme.Hover : Theme.Panel, box, Ui.S(Radius.MD));
-                Ui.DrawRound(graphics, Theme.Border, box, Ui.S(Radius.MD));
+                Ui.DrawRound(graphics, Theme.Outline, box, Ui.S(Radius.MD));
             }
             else if (Hovered && Enabled)
             {
-                Ui.FillRound(graphics, HoverColor, box, Ui.S(Radius.MD));
+                Ui.FillRound(graphics, HoverColor, box, Radius.Pill(box));
             }
-            Ui.DrawIcon(graphics, icon, ClientRectangle, Enabled ? IconColor : Theme.Border, IconSize);
+            Ui.DrawIcon(graphics, icon, ClientRectangle, Enabled ? IconColor : Theme.Slash, IconSize);
         }
     }
 
@@ -654,12 +668,12 @@ namespace OBShadow
 
             if (Primary && Enabled)
             {
-                Ui.FillRound(graphics, Hovered ? Theme.AccentHover : Theme.Accent, box, Ui.S(Radius.MD));
+                Ui.FillRound(graphics, Hovered ? Theme.AccentHover : Theme.Accent, box, Radius.Pill(box));
             }
             else
             {
-                Ui.FillRound(graphics, Hovered && Enabled ? Theme.Hover : Theme.Panel, box, Ui.S(Radius.MD));
-                Ui.DrawRound(graphics, Theme.Border, box, Ui.S(Radius.MD));
+                Ui.FillRound(graphics, Hovered && Enabled ? Theme.Hover : Theme.Panel, box, Radius.Pill(box));
+                Ui.DrawRound(graphics, Theme.Outline, box, Radius.Pill(box));
             }
 
             int iconWidth = icon == null ? 0 : Ui.S(18 + Space.SM);
@@ -726,7 +740,14 @@ namespace OBShadow
             Graphics graphics = e.Graphics;
             graphics.Clear(BackColor);
             Color color = selected || Hovered ? Theme.Text : Theme.Muted;
-            Font font = Ui.Strong(TypeSize.Heading);
+            // one of a few, so it reads like spindle's segmented control: the chosen one sits in a pill
+            var pill = new Rectangle(Ui.S(2), Ui.S(2), Width - Ui.S(4) - 1, Height - Ui.S(4) - 1);
+            if (selected || Hovered)
+            {
+                Ui.FillRound(graphics, selected ? Theme.Active : Theme.Hover, pill, Radius.Pill(pill));
+            }
+            // six tabs share the width, and Inter runs a little wide, so tabs use the body size
+            Font font = Ui.Strong(TypeSize.Body);
             int textWidth = Ui.Measure(label, font);
             int iconWidth = icon == null ? 0 : Ui.S(18 + Space.SM);
             int x = (Width - iconWidth - textWidth) / 2;
@@ -735,13 +756,6 @@ namespace OBShadow
                 Ui.DrawIcon(graphics, icon, new Rectangle(x, 0, Ui.S(18), Height), color, 15);
             }
             Ui.DrawLine(graphics, label, font, new Rectangle(x + iconWidth, 0, textWidth + 2, Height), color);
-            if (selected)
-            {
-                using (var brush = new SolidBrush(Theme.Accent))
-                {
-                    graphics.FillRectangle(brush, 0, Height - Ui.S(2), Width, Ui.S(2));
-                }
-            }
         }
     }
 
@@ -786,7 +800,12 @@ namespace OBShadow
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics graphics = e.Graphics;
-            graphics.Clear(Clickable && Hovered ? Theme.Panel : BackColor);
+            graphics.Clear(BackColor);
+            if (Clickable && Hovered)
+            {
+                var fill = new Rectangle(Ui.S(Space.SM), Ui.S(2), Width - Ui.S(Space.SM) * 2, Height - Ui.S(4));
+                Ui.FillRound(graphics, Theme.Panel, fill, Ui.S(Radius.SM));
+            }
             var iconBox = new Rectangle(Ui.S(Space.Edge), 0, Ui.S(24), Height);
             if (IconPainter != null)
             {
@@ -874,14 +893,14 @@ namespace OBShadow
             graphics.Clear(BackColor);
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
             // outer corner is the inner one plus the inset, so the gap reads even
-            Ui.FillRound(graphics, Theme.Background, box, Ui.S(Radius.SM + Inset));
-            Ui.DrawRound(graphics, Theme.Border, box, Ui.S(Radius.SM + Inset));
+            Ui.FillRound(graphics, Theme.Background, box, Radius.Pill(box));
+            Ui.DrawRound(graphics, Theme.Outline, box, Radius.Pill(box));
             for (int i = 0; i < options.Length; i++)
             {
                 Rectangle segment = Segment(i);
                 if (i == selected)
                 {
-                    Ui.FillRound(graphics, Theme.Border, segment, Ui.S(Radius.SM));
+                    Ui.FillRound(graphics, Theme.Active, segment, Radius.Pill(segment));
                 }
                 Color color = i == selected || i == hover ? Theme.Text : Theme.Muted;
                 Ui.DrawLine(graphics, options[i], Ui.Text(TypeSize.Body), segment, color, TextFormatFlags.HorizontalCenter);

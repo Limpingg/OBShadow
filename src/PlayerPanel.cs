@@ -566,7 +566,7 @@ namespace OBShadow
                 LibraryFile file = files[first + i];
                 bool selected = current != null && file.Path == current.Path;
                 Color border = selected || i == hover ? Theme.Accent : Theme.Border;
-                VideoThumb.Draw(graphics, Slot(i), cache.Get(file.Path), border, selected ? Ui.S(2) : 1F, Radius.MD, Space.XS, 11);
+                VideoThumb.Draw(graphics, Slot(i), cache.Get(file.Path), border, selected ? Ui.S(2) : 1F, Radius.Cover, Space.XS, 11);
             }
         }
 

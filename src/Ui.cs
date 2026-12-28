@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -10,37 +11,48 @@ using System.Windows.Forms;
 
 namespace OBShadow
 {
+    // lucide icons, the same set spindle uses, bundled as a small icon font
     public static class Icons
     {
-        public const string Gear = "\uE713";
-        public const string Close = "\uE8BB";
-        public const string Film = "\uE8B2";
-        public const string Video = "\uE714";
-        public const string History = "\uE81C";
-        public const string Photo = "\uEB9F";
-        public const string Camera = "\uE722";
-        public const string Mic = "\uE720";
-        public const string Play = "\uF5B0";
-        public const string Pause = "\uE769";
-        public const string Stop = "\uE73B";
-        public const string Left = "\uE76B";
-        public const string Right = "\uE76C";
-        public const string Folder = "\uEC50";
-        public const string Copy = "\uE8C8";
-        public const string Upload = "\uE898";
-        public const string Link = "\uE71B";
-        public const string Retry = "\uE72C";
-        public const string Delete = "\uE74D";
-        public const string Save = "\uE74E";
-        public const string Check = "\uE73E";
-        public const string Cancel = "\uE711";
-        public const string Volume = "\uE767";
-        public const string Levels = "\uE9E9";
-        public const string Keyboard = "\uE765";
-        public const string Power = "\uE7E8";
-        public const string Overlay = "\uE8A0";
-        public const string Setup = "\uE90F";
-        public const string Bolt = "\uE945";
+        public const string Gear = "\uE154";
+        public const string Close = "\uE1B2";
+        public const string Film = "\uE0D0";
+        public const string Video = "\uE1A5";
+        public const string History = "\uE1F5";
+        public const string Photo = "\uE0F6";
+        public const string Camera = "\uE064";
+        public const string Mic = "\uE118";
+        public const string MicOff = "\uE119";
+        public const string Play = "\uE13C";
+        public const string Pause = "\uE12E";
+        public const string Stop = "\uE167";
+        public const string Left = "\uE06E";
+        public const string Right = "\uE06F";
+        public const string Down = "\uE06D";
+        public const string Folder = "\uE0D7";
+        public const string Copy = "\uE09E";
+        public const string Upload = "\uE19E";
+        public const string Link = "\uE102";
+        public const string Retry = "\uE145";
+        public const string Delete = "\uE18E";
+        public const string Save = "\uE14D";
+        public const string Check = "\uE06C";
+        public const string Cancel = "\uE1B2";
+        public const string Volume = "\uE1AB";
+        public const string Levels = "\uE29A";
+        public const string Keyboard = "\uE284";
+        public const string Power = "\uE140";
+        public const string Overlay = "\uE431";
+        public const string Setup = "\uE1B1";
+        public const string Bolt = "\uE1B4";
+        public const string Notes = "\uE412";
+        public const string Trim = "\uE14E";
+        public const string Undo = "\uE2A1";
+        public const string SkipBack = "\uE15F";
+        public const string SkipForward = "\uE160";
+        public const string Export = "\uE0B2";
+        public const string Info = "\uE0F9";
+        public const string Warning = "\uE193";
     }
 
     // one spacing scale for the whole app, everything sits on a 4px grid
@@ -72,28 +84,66 @@ namespace OBShadow
     }
 
     // corners get rounder as things get bigger, and a box inside a box keeps the same gap all the way round
+    // what holds is rounder than what it holds. buttons, chips, tabs and toggle groups are pills (height / 2)
     public static class Radius
     {
+        // thumbnails
+        public const int Cover = 4;
+        // rows and tiles
         public const int SM = 6;
+        // fields, cards, menus
         public const int MD = 8;
-        public const int LG = 10;
+        // panels and dialogs
+        public const int LG = 12;
+        // a sheet over a whole window
+        public const int Sheet = 16;
+
+        public static int Pill(Rectangle box) => box.Height / 2;
     }
 
     // the overlay is laid out in 96 dpi pixels and scaled to whichever monitor it opens on
     public static class Ui
     {
-        private const string TextFace = "Segoe UI";
-        private const string StrongFace = "Segoe UI Semibold";
-        // windows 11's icon font is crisper and has the same glyph codes, windows 10 only has the older one
-        private static readonly string IconFace = HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+        // inter for text, like spindle and airband, and lucide for icons. both ship inside the exe. each is added
+        // twice: to gdi+ for drawn text and icons, and to gdi so labels and text boxes find it by name too.
+        // if either fails, windows' own fonts stand in
+        private static readonly PrivateFontCollection Bundled = new PrivateFontCollection();
+        private static readonly FontFamily TextFace = LoadFamily("Inter-Regular.ttf", "Inter") ?? new FontFamily("Segoe UI");
+        private static readonly FontFamily StrongFace = LoadFamily("Inter-SemiBold.ttf", "Inter SemiBold") ?? new FontFamily("Segoe UI Semibold");
+        private static readonly FontFamily IconFace = LoadFamily("lucide.ttf", "lucide") ?? new FontFamily("Segoe MDL2 Assets");
 
-        private static bool HasFont(string name)
+        private static FontFamily LoadFamily(string file, string family)
         {
-            using (var fonts = new System.Drawing.Text.InstalledFontCollection())
+            try
             {
-                return fonts.Families.Any(family => family.Name == name);
+                using (Stream stream = typeof(Ui).Assembly.GetManifestResourceStream("fonts." + file))
+                {
+                    if (stream == null)
+                    {
+                        return null;
+                    }
+                    var data = new byte[stream.Length];
+                    stream.Read(data, 0, data.Length);
+                    // gdi+ reads the font from this memory for as long as the app runs, so it's never freed
+                    IntPtr memory = Marshal.AllocCoTaskMem(data.Length);
+                    Marshal.Copy(data, 0, memory, data.Length);
+                    lock (Bundled)
+                    {
+                        Bundled.AddMemoryFont(memory, data.Length);
+                    }
+                    uint added = 0;
+                    AddFontMemResourceEx(memory, (uint)data.Length, IntPtr.Zero, ref added);
+                    return Bundled.Families.FirstOrDefault(f => f.Name == family);
+                }
+            }
+            catch (Exception e) when (e is IOException || e is ArgumentException || e is ExternalException || e is OutOfMemoryException)
+            {
+                return null;
             }
         }
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr AddFontMemResourceEx(IntPtr font, uint length, IntPtr reserved, ref uint fonts);
         private const int MonitorPrimary = 1;
         private const int MonitorNearest = 2;
         private const int EffectiveDpi = 0;
@@ -115,6 +165,25 @@ namespace OBShadow
             IntPtr monitor = MonitorFromWindow(window, MonitorNearest);
             Scale = GetDpiForMonitor(monitor, EffectiveDpi, out uint dpiX, out uint _) == 0 ? dpiX / BaseDpi : 1F;
         }
+
+        // windows 11 rounds a borderless dialog's corners when asked; windows 10 ignores it
+        public static void RoundWindow(IntPtr window)
+        {
+            int round = 2;
+            try
+            {
+                DwmSetWindowAttribute(window, 33, ref round, sizeof(int));
+            }
+            catch (DllNotFoundException)
+            {
+            }
+            catch (EntryPointNotFoundException)
+            {
+            }
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
         public static void UseDpi(int dpi)
         {
@@ -266,13 +335,15 @@ namespace OBShadow
             }
         }
 
-        private static Font Get(string face, float px, FontStyle style)
+        private static Font Get(FontFamily face, float px, FontStyle style)
         {
             float size = px * Scale;
-            string key = face + "|" + size + "|" + style;
+            string key = face.Name + "|" + size + "|" + style;
             if (!Fonts.TryGetValue(key, out Font font))
             {
-                font = new Font(face, size, style, GraphicsUnit.Pixel);
+                // a bundled family only has the one style it was made with
+                FontStyle usable = face.IsStyleAvailable(style) ? style : FontStyle.Regular;
+                font = new Font(face, size, usable, GraphicsUnit.Pixel);
                 Fonts[key] = font;
             }
             return font;

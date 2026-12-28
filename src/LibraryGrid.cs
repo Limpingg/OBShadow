@@ -189,7 +189,7 @@ namespace OBShadow
         {
             if (hovered)
             {
-                Ui.FillRound(graphics, Theme.Panel, tile, Ui.S(Radius.LG));
+                Ui.FillRound(graphics, Theme.Panel, tile, Ui.S(Radius.SM));
             }
             int shapeX = tile.X + (tile.Width - Ui.S(132)) / 2;
             int shapeY = tile.Y + Ui.S(16);
@@ -209,7 +209,7 @@ namespace OBShadow
         private void DrawFile(Graphics graphics, LibraryFile file, Rectangle tile, bool hovered)
         {
             var thumb = new Rectangle(tile.X, tile.Y, tile.Width, tile.Width * 9 / 16);
-            VideoThumb.Draw(graphics, thumb, cache.Get(file.Path), hovered ? Theme.Accent : Theme.Border, 1F, Radius.MD, Space.SM, TypeSize.Caption);
+            VideoThumb.Draw(graphics, thumb, cache.Get(file.Path), hovered ? Theme.Accent : Theme.Border, 1F, Radius.Cover, Space.SM, TypeSize.Caption);
             int y = thumb.Bottom + Ui.S(Space.SM);
             Ui.DrawLine(graphics, Library.When(file.Modified), Ui.Strong(TypeSize.Heading), new Rectangle(tile.X, y, tile.Width, Ui.S(20)), Theme.Text);
             y += Ui.S(20 + Space.XS);
@@ -316,8 +316,8 @@ namespace OBShadow
             graphics.Restore(state);
 
             var badge = new Rectangle(x + Ui.S(78), y + Ui.S(52), Ui.S(44), Ui.S(44));
-            Ui.FillRound(graphics, Library.BadgeColor(name), badge, Ui.S(Radius.LG));
-            Ui.DrawRound(graphics, Theme.Background, badge, Ui.S(Radius.LG), Ui.S(2));
+            Ui.FillRound(graphics, Library.BadgeColor(name), badge, Ui.S(Radius.MD));
+            Ui.DrawRound(graphics, Theme.Background, badge, Ui.S(Radius.MD), Ui.S(2));
             Ui.DrawLine(graphics, Library.Monogram(name), Ui.Strong(TypeSize.Heading), badge, Color.White, TextFormatFlags.HorizontalCenter);
         }
 
@@ -365,7 +365,7 @@ namespace OBShadow
                 int width = Ui.Measure(text, font) + Ui.S(12);
                 int height = Ui.S((int)chipFont + 8);
                 var chip = new Rectangle(box.Right - Ui.S(chipInset) - width, box.Bottom - Ui.S(chipInset) - height, width, height);
-                Ui.FillRound(graphics, Theme.Background, chip, Ui.S(Radius.SM));
+                Ui.FillRound(graphics, Theme.Background, chip, Radius.Pill(chip));
                 Ui.DrawLine(graphics, text, font, chip, Theme.Text, TextFormatFlags.HorizontalCenter);
             }
         }

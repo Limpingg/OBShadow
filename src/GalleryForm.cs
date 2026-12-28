@@ -396,6 +396,12 @@ namespace OBShadow
 
     public sealed class UploadNoticeForm : Form
     {
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Ui.RoundWindow(Handle);
+        }
+
         private const int NoticeWidth = 460;
 
         public UploadNoticeForm()

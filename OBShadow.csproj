@@ -26,6 +26,7 @@
     <EmbeddedResource Include="assets\obshadow.lua" LogicalName="obshadow.lua" />
     <EmbeddedResource Include="assets\saved.wav" LogicalName="saved.wav" />
     <EmbeddedResource Include="release-notes\*.md" LogicalName="notes.%(Filename).md" />
+    <EmbeddedResource Include="assets\fonts\*.ttf" LogicalName="fonts.%(Filename).ttf" />
   </ItemGroup>
 
 </Project>
