@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -274,7 +275,7 @@ namespace OBShadow
 
             AddFolderRow(panel, ref y, "Save clips to", "Where should clips be saved?", draft.ClipsDir, value => draft.ClipsDir = value);
             AddFolderRow(panel, ref y, "Save recordings to", "Where should recordings be saved?", draft.RecordingsDir, value => draft.RecordingsDir = value);
-            AddToggleRow(panel, ref y, "Sound when saved", draft.SaveSound, value => draft.SaveSound = value);
+            AddSoundRows(panel, ref y);
             AddToggleRow(panel, ref y, "Sort by game", draft.SortByGame, value => draft.SortByGame = value);
             return panel;
         }
@@ -436,6 +437,13 @@ namespace OBShadow
             AddToggleRow(panel, ref y, "Run OBS as admin", draft.RunAsAdmin, value => draft.RunAsAdmin = value);
             AddHelp(panel, ref y, "Lets OBS capture games running as admin and gives it more GPU priority. Changing this asks for admin approval.");
             AddToggleRow(panel, ref y, "Turn off Game Bar capture", draft.GameBarOff, value => draft.GameBarOff = value);
+            AddRow(panel, ref y, "Notifications", NewCombo(new[]
+            {
+                new Choice("All", Settings.NotifyAll),
+                new Choice("Only problems", Settings.NotifyProblems),
+                new Choice("Off", Settings.NotifyOff),
+            }, draft.Notifications, value => draft.Notifications = (string)value));
+            AddHelp(panel, ref y, "Problems are things that stop clips from saving. Answers to something you just clicked always show.");
             AddToggleRow(panel, ref y, "Check for updates", draft.CheckUpdates, value => draft.CheckUpdates = value);
             AddHelp(panel, ref y, "Once a day, asks GitHub if there's a newer version. Nothing installs until you click Update.");
 
@@ -511,6 +519,94 @@ namespace OBShadow
             updating = false;
             updateButton.Enabled = true;
             ShowUpdateButton();
+        }
+
+        // off, a built-in sound or the user's own file, with a play button to hear it before applying
+        private void AddSoundRows(Panel panel, ref int y)
+        {
+            const string ownFile = "own";
+            var choices = new[]
+            {
+                new Choice("Off", ""),
+                new Choice("Classic", Sounds.Classic),
+                new Choice("Chime", Sounds.Chime),
+                new Choice("Click", Sounds.Click),
+                new Choice("Pop", Sounds.Pop),
+                new Choice("Soft", Sounds.Soft),
+                new Choice(string.IsNullOrEmpty(draft.CustomSoundPath) ? "Your own sound..." : "Your own: " + Path.GetFileName(draft.CustomSoundPath), ownFile),
+            };
+            string current = !draft.SaveSound ? "" : draft.SaveSoundName == Sounds.Custom ? ownFile : draft.SaveSoundName;
+            const int playWidth = 40;
+            int top = y;
+            FlatCombo sound = null;
+            object previous = current;
+            sound = NewCombo(choices, current, value =>
+            {
+                string picked = (string)value;
+                if (picked == ownFile && !PickOwnSound(sound))
+                {
+                    SelectValue(sound, previous);
+                    return;
+                }
+                previous = picked;
+                draft.SaveSound = picked != "";
+                if (picked != "")
+                {
+                    draft.SaveSoundName = picked == ownFile ? Sounds.Custom : picked;
+                }
+            });
+            AddRow(panel, ref y, "Save sound", sound, ControlWidth - playWidth - Space.SM);
+            var play = new IconButton(Icons.Play)
+            {
+                Boxed = true,
+                Bounds = new Rectangle(Ui.S(ControlLeft + ControlWidth - playWidth), top + Ui.S(4), Ui.S(playWidth), sound.Height),
+            };
+            play.Click += (_, __) =>
+            {
+                if (draft.SaveSound)
+                {
+                    Sounds.Preview(draft.SaveSoundName, draft.SaveSoundVolume, draft.CustomSoundPath);
+                }
+            };
+            panel.Controls.Add(play);
+            nameTip.SetToolTip(play, "Play");
+
+            var volume = new LevelSlider(0, 100)
+            {
+                Value = draft.SaveSoundVolume,
+                ShowsMeter = false,
+                Format = v => v + "%",
+            };
+            volume.ValueCommitted += (_, __) =>
+            {
+                draft.SaveSoundVolume = volume.Value;
+                UpdateDirty();
+                if (draft.SaveSound)
+                {
+                    Sounds.Preview(draft.SaveSoundName, draft.SaveSoundVolume, draft.CustomSoundPath);
+                }
+            };
+            AddRow(panel, ref y, "Sound volume", volume);
+        }
+
+        private bool PickOwnSound(FlatCombo sound)
+        {
+            using (var dialog = new OpenFileDialog { Title = "Pick a sound for saved clips", Filter = "WAV sound (*.wav)|*.wav" })
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+                {
+                    return false;
+                }
+                if (!Sounds.IsReadableWav(dialog.FileName))
+                {
+                    ShowMessage("That file couldn't be played. Pick a normal WAV file.");
+                    return false;
+                }
+                draft.CustomSoundPath = dialog.FileName;
+                ShowMessage("Using " + Path.GetFileName(dialog.FileName) + ". Click Apply to keep it.");
+                Sounds.Preview(Sounds.Custom, draft.SaveSoundVolume, draft.CustomSoundPath);
+                return true;
+            }
         }
 
         private void PickBestSettings()

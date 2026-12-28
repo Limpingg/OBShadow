@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -59,6 +60,7 @@ namespace OBShadow
             quitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, QuitEventName);
 
             window = new HotkeyWindow(OnHotkey);
+            ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             tray = new NotifyIcon { Icon = iconOff, Text = Context.AppName, Visible = true };
             tray.ContextMenuStrip = BuildMenu();
             tray.MouseClick += (_, e) =>
@@ -118,7 +120,7 @@ namespace OBShadow
                 catch (Exception e)
                 {
                     ctx.Log(e.ToString());
-                    tray.ShowBalloonTip(5000, Context.AppName, "OBS didn't start, so nothing is recording. Press the overlay hotkey to try again.", ToolTipIcon.Warning);
+                    Notify("OBS didn't start, so nothing is recording. Press the overlay hotkey to try again.", ToolTipIcon.Warning, Notice.Problem);
                 }
             });
         }
@@ -221,7 +223,7 @@ namespace OBShadow
                 await Task.Delay(SaveDelayMs);
                 if (!ObsControl.Send(ctx, ObsControl.Save))
                 {
-                    tray.ShowBalloonTip(3000, Context.AppName, "Couldn't save a clip because OBS isn't recording on the OBShadow profile.", ToolTipIcon.Warning);
+                    Notify("Couldn't save a clip because OBS isn't recording on the OBShadow profile.", ToolTipIcon.Warning, Notice.Problem);
                 }
             });
         }
@@ -253,7 +255,7 @@ namespace OBShadow
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception)
             {
-                tray.ShowBalloonTip(5000, Context.AppName, $"Couldn't open {folder}. Is the drive plugged in?", ToolTipIcon.Warning);
+                Notify($"Couldn't open {folder}. Is the drive plugged in?", ToolTipIcon.Warning, Notice.Direct);
             }
         }
 
@@ -327,7 +329,7 @@ namespace OBShadow
                 UpdateFound?.Invoke();
                 if (isNew && overlay == null)
                 {
-                    tray.ShowBalloonTip(5000, Context.AppName, $"Version {found.Version.ToString(3)} is out. Right-click this icon and pick Update, or update from Settings.", ToolTipIcon.Info);
+                    Notify($"Version {found.Version.ToString(3)} is out. Right-click this icon and pick Update, or update from Settings.", ToolTipIcon.Info, Notice.Info);
                 }
             }
             return failure;
@@ -360,7 +362,7 @@ namespace OBShadow
             string failure = await InstallUpdate(_ => { });
             if (failure != null)
             {
-                tray.ShowBalloonTip(5000, Context.AppName, failure, ToolTipIcon.Warning);
+                Notify(failure, ToolTipIcon.Warning, Notice.Direct);
             }
         }
 
@@ -391,7 +393,7 @@ namespace OBShadow
             Hotkey overlayKey = Hotkey.Parse(settings.OverlayHotkey);
             if (overlayKey == null || !RegisterHotKey(window.Handle, OverlayHotkeyId, overlayKey.Modifiers, overlayKey.VirtualKey))
             {
-                tray.ShowBalloonTip(5000, Context.AppName, "The overlay hotkey is taken by another app. Open the overlay from this tray icon to change it.", ToolTipIcon.Warning);
+                Notify("The overlay hotkey is taken by another app. Open the overlay from this tray icon to change it.", ToolTipIcon.Warning, Notice.Problem);
             }
             RegisterOptional(RecordHotkeyId, settings.RecordHotkey);
             RegisterOptional(ScreenshotHotkeyId, settings.ScreenshotHotkey);
@@ -446,7 +448,7 @@ namespace OBShadow
             RunAfterFocus(0, () =>
             {
                 ObsControl.SetReplay(ctx, on);
-                PlayToggleSound();
+                PlayToggleSound(on);
             });
         }
 
@@ -456,21 +458,31 @@ namespace OBShadow
             RunAfterFocus(0, () =>
             {
                 ObsControl.SetMic(ctx, on);
-                PlayToggleSound();
+                PlayToggleSound(on);
             });
         }
 
         // there's nothing on screen in game, so a sound is the only way to know it worked
-        private void PlayToggleSound()
+        // rising for on, falling for off, read into memory so it plays at once
+        private void PlayToggleSound(bool on)
         {
-            if (Settings.Load(ctx).SaveSound && File.Exists(ctx.SoundPath))
+            string path = on ? Sounds.MicOnPath(ctx) : Sounds.MicOffPath(ctx);
+            try
             {
-                using (var player = new SoundPlayer(ctx.SoundPath))
+                if (!File.Exists(path))
                 {
-                    player.Play();
+                    return;
                 }
+                toggleSound?.Stop();
+                toggleSound = new SoundPlayer(new MemoryStream(File.ReadAllBytes(path)));
+                toggleSound.Play();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException)
+            {
             }
         }
+
+        private SoundPlayer toggleSound;
 
         private void RunAfterFocus(int delayMs, Action work)
         {
@@ -485,12 +497,12 @@ namespace OBShadow
                 catch (SetupException e)
                 {
                     ctx.Log(e.Message);
-                    tray.ShowBalloonTip(5000, Context.AppName, e.Message, ToolTipIcon.Warning);
+                    Notify(e.Message, ToolTipIcon.Warning, Notice.Problem);
                 }
                 catch (Exception e)
                 {
                     ctx.Log(e.ToString());
-                    tray.ShowBalloonTip(5000, Context.AppName, "Something went wrong: " + e.Message, ToolTipIcon.Warning);
+                    Notify("Something went wrong: " + e.Message, ToolTipIcon.Warning, Notice.Problem);
                 }
             });
         }
@@ -499,7 +511,7 @@ namespace OBShadow
         {
             if (job.State == UploadState.Done && overlay == null)
             {
-                tray.ShowBalloonTip(5000, Context.AppName, "Your upload is ready. Open the overlay to copy the link.", ToolTipIcon.Info);
+                Notify("Your upload is ready. Open the overlay to copy the link.", ToolTipIcon.Info, Notice.Info);
             }
         }
 
@@ -520,6 +532,7 @@ namespace OBShadow
             EnforceReplayOff(status);
             EnforceMic(status);
             WarnIfDiskLow();
+            WarnIfGameNotCaptured(status);
 
             if (DateTime.UtcNow >= nextUpdateCheck && !checkingUpdate)
             {
@@ -556,13 +569,97 @@ namespace OBShadow
                 if (!diskWarned)
                 {
                     diskWarned = true;
-                    tray.ShowBalloonTip(8000, Context.AppName, $"Only {freeGb} GB left on {root.TrimEnd('\\')}. Clips may stop saving. Free up space or pick another folder in Settings.", ToolTipIcon.Warning);
+                    Notify($"Only {freeGb} GB left on {root.TrimEnd('\\')}. Clips may stop saving. Free up space or pick another folder in Settings.", ToolTipIcon.Warning, Notice.Problem);
                 }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
             {
             }
         }
+
+        private enum Notice
+        {
+            // news, like an update or a finished upload
+            Info,
+            // something that stops clips from working
+            Problem,
+            // the answer to something the user just clicked, so it always shows
+            Direct,
+        }
+
+        // every tray message goes through here, so the Notifications setting covers all of them.
+        // it can be called from any thread
+        private void Notify(string text, ToolTipIcon icon, Notice kind)
+        {
+            string level = Settings.Load(ctx).Notifications;
+            if (kind != Notice.Direct && (level == Settings.NotifyOff || (level == Settings.NotifyProblems && kind == Notice.Info)))
+            {
+                ctx.Log("Notification not shown: " + text);
+                return;
+            }
+            if (ui != null && SynchronizationContext.Current != ui)
+            {
+                ui.Post(_ => tray.ShowBalloonTip(6000, Context.AppName, text, icon), null);
+            }
+            else
+            {
+                tray.ShowBalloonTip(6000, Context.AppName, text, icon);
+            }
+        }
+
+        private SynchronizationContext ui;
+
+        // game capture shows the desktop when it can't hook a game, which looks like it's working until a clip is
+        // opened. a game folder app filling the screen for 20 seconds with nothing hooked means it couldn't
+        private void WarnIfGameNotCaptured(ObsStatus status)
+        {
+            if (DateTime.UtcNow < nextCaptureCheck)
+            {
+                return;
+            }
+            nextCaptureCheck = DateTime.UtcNow.AddSeconds(5);
+            int pid = 0;
+            if (status.ScriptRunning && status.Replay && string.IsNullOrEmpty(status.Game)
+                && Settings.Load(ctx).Capture == Settings.CaptureGame)
+            {
+                pid = SystemInfo.FullscreenForegroundProcess();
+            }
+            string path = pid != 0 ? AudioApps.ImagePath(pid) : null;
+            if (path == null || !LooksLikeGame(path))
+            {
+                unhookedPid = 0;
+                return;
+            }
+            if (pid != unhookedPid)
+            {
+                unhookedPid = pid;
+                unhookedSinceUtc = DateTime.UtcNow;
+                return;
+            }
+            if (DateTime.UtcNow - unhookedSinceUtc < TimeSpan.FromSeconds(20) || !warnedGames.Add(Path.GetFileName(path).ToLowerInvariant()))
+            {
+                return;
+            }
+            string name = AudioApps.NameOf(pid) ?? Path.GetFileNameWithoutExtension(path);
+            Notify($"Game capture couldn't hook {name}, so clips show your desktop instead. If this keeps happening, switch to Desktop capture in Settings > Video.", ToolTipIcon.Warning, Notice.Problem);
+        }
+
+        private static readonly string[] GameFolders =
+        {
+            @"\steamapps\common\", @"\epic games\", @"\riot games\", @"\xboxgames\", @"\ea games\",
+            @"\ubisoft game launcher\games\", @"\gog galaxy\games\", @"\battle.net\", @"\respawn\",
+        };
+
+        private static bool LooksLikeGame(string path)
+        {
+            string lower = path.ToLowerInvariant();
+            return GameFolders.Any(folder => lower.Contains(folder));
+        }
+
+        private DateTime nextCaptureCheck;
+        private int unhookedPid;
+        private DateTime unhookedSinceUtc;
+        private readonly HashSet<string> warnedGames = new HashSet<string>();
 
         private const int LowDiskGb = 5;
         private DateTime nextDiskCheck;

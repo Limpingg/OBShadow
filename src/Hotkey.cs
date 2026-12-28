@@ -86,6 +86,26 @@ namespace OBShadow
             return text + KeyNames[Key][0];
         }
 
+        // the same keys in the shape an obs script stores its hotkey in
+        public List<Dictionary<string, object>> ToObsBindings()
+        {
+            var binding = new Dictionary<string, object>();
+            if (Alt)
+            {
+                binding["alt"] = true;
+            }
+            if (Control)
+            {
+                binding["control"] = true;
+            }
+            if (Shift)
+            {
+                binding["shift"] = true;
+            }
+            binding["key"] = KeyNames[Key][1];
+            return new List<Dictionary<string, object>> { binding };
+        }
+
         public string ToObsJson()
         {
             string binding = "";

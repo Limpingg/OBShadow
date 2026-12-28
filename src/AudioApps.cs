@@ -148,7 +148,7 @@ namespace OBShadow
         private static string RememberPath(Context ctx) => Path.Combine(ctx.AppDir, "channel-apps.txt");
 
         // "Counter-Strike 2" reads better than cs2, so it's the exe's description when it has one
-        private static string NameOf(int pid)
+        internal static string NameOf(int pid)
         {
             if (Names.TryGetValue(pid, out string cached))
             {
@@ -183,7 +183,7 @@ namespace OBShadow
             return name;
         }
 
-        private static string ImagePath(int pid)
+        internal static string ImagePath(int pid)
         {
             IntPtr handle = OpenProcess(QueryLimited, false, pid);
             if (handle == IntPtr.Zero)

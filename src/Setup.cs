@@ -228,7 +228,7 @@ namespace OBShadow
                 // unplugged or renamed channels shouldn't leave clips silent, so this falls back to normal desktop audio
                 ctx.Log(goxlr != null ? "GoXLR tracks on" : "GoXLR tracks are on but no GoXLR was found, using normal desktop audio");
             }
-            ProfileWriter.WriteAssets(ctx);
+            ProfileWriter.WriteAssets(ctx, settings);
             ProfileWriter.WriteProfile(ctx, settings, encoder, canvas, goxlr);
             ProfileWriter.WriteCollection(ctx, settings, canvas, goxlr);
             AudioLevels.WriteFile(ctx, settings);

@@ -184,7 +184,7 @@ ReplayBuffer={hotkey.ToObsJson()}
                                         {
                                             { "capture_game", captureGame },
                                             { "sort_by_game", settings.SortByGame },
-                                            { "save_sound", settings.SaveSound },
+                                            { "save_sound_hotkey", (Hotkey.Parse(settings.SaveHotkey) ?? Hotkey.Parse(FallbackSaveHotkey)).ToObsBindings() },
                                             { "recordings_dir", settings.RecordingsDir.Replace('\\', '/') },
                                             { "stretch_narrow", settings.StretchNarrowGames },
                                         }
@@ -224,11 +224,11 @@ ReplayBuffer={hotkey.ToObsJson()}
             File.WriteAllText(ctx.CollectionPath, serializer.Serialize(collection));
         }
 
-        public static void WriteAssets(Context ctx)
+        public static void WriteAssets(Context ctx, Settings settings)
         {
             Directory.CreateDirectory(ctx.AppDir);
             CopyResource("obshadow.lua", ctx.ScriptPath);
-            CopyResource("saved.wav", ctx.SoundPath);
+            Sounds.Write(ctx, settings);
         }
 
         public static void OutputSize(DisplayInfo canvas, int height, out int outputWidth, out int outputHeight)

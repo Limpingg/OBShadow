@@ -19,12 +19,22 @@ unsigned long GetWindowThreadProcessId(void *, unsigned long *);
 unsigned long GetCurrentProcessId(void);
 int PostMessageW(void *, unsigned int, uintptr_t, intptr_t);
 int IsWindowVisible(void *);
+void *CreateFileW(const wchar_t *, unsigned long, unsigned long, void *, unsigned long, unsigned long, void *);
+int ReadFile(void *, void *, unsigned long, unsigned long *, void *);
+int GetFileSizeEx(void *, int64_t *);
+int CloseHandle(void *);
 ]]
 
 local winmm = ffi.load("winmm")
 
 local CP_UTF8 = 65001
-local SND_FILE_ASYNC = 0x20003
+-- async, no fallback beep, from memory
+local SND_MEMORY_ASYNC = 0x0007
+local GENERIC_READ = 0x80000000
+local FILE_SHARE_READ = 0x1
+local OPEN_EXISTING = 3
+local MAX_SOUND_BYTES = 4 * 1024 * 1024
+local SOUND_MATCH_NS = 60 * 1000000000
 local MONITOR_NEAREST = 2
 local WM_CLOSE = 0x0010
 local SCENE = "Clips"
@@ -43,7 +53,12 @@ local OUTPUT_PATH_KEY = "RecFilePath"
 
 local capture_game = true
 local sort_by_game = true
-local save_sound = true
+local saved_sound = nil
+local failed_sound = nil
+local save_hotkey = nil
+-- saves whose sound already played when the key was pressed, so the finished save stays quiet
+local early_sounds = 0
+local early_since = 0
 local recordings_dir = ""
 local stretch_narrow = true
 local applied_bounds = nil
@@ -269,9 +284,58 @@ local function run_moves()
     end
 end
 
+-- read once into memory, so playing never waits on the disk, which is busy writing the clip right then
+local function read_sound(path)
+    local handle = ffi.C.CreateFileW(wide(path), GENERIC_READ, FILE_SHARE_READ, nil, OPEN_EXISTING, 0, nil)
+    if handle == ffi.cast("void *", -1) then
+        return nil
+    end
+    local size = ffi.new("int64_t[1]")
+    local buffer = nil
+    if ffi.C.GetFileSizeEx(handle, size) ~= 0 and size[0] > 44 and size[0] < MAX_SOUND_BYTES then
+        local count = tonumber(size[0])
+        buffer = ffi.new("uint8_t[?]", count)
+        local read = ffi.new("unsigned long[1]")
+        if ffi.C.ReadFile(handle, buffer, count, read, nil) == 0 or read[0] ~= count then
+            buffer = nil
+        end
+    end
+    ffi.C.CloseHandle(handle)
+    return buffer
+end
+
+local function load_sounds()
+    -- a sound still playing reads from the old buffer, so it stops before that buffer goes
+    winmm.PlaySoundW(nil, nil, 0)
+    saved_sound = read_sound(sound_file)
+    failed_sound = read_sound(script_path() .. "failed.wav")
+end
+
+local function play(buffer)
+    if buffer ~= nil then
+        winmm.PlaySoundW(ffi.cast("const wchar_t *", buffer), nil, SND_MEMORY_ASYNC)
+    end
+end
+
 local function play_sound()
-    if save_sound then
-        winmm.PlaySoundW(wide(sound_file), nil, SND_FILE_ASYNC)
+    play(saved_sound)
+end
+
+-- the sound plays the moment a save is asked for. obs only reports the save once the whole clip is on disk,
+-- which can take a second or more for a long clip
+local function save_requested()
+    if obs.obs_frontend_replay_buffer_active() then
+        early_sounds = early_sounds + 1
+        early_since = obs.os_gettime_ns()
+        play(saved_sound)
+    else
+        play(failed_sound)
+    end
+end
+
+local function on_save_hotkey(pressed)
+    if pressed then
+        save_requested()
     end
 end
 
@@ -358,7 +422,12 @@ end
 local function on_event(event)
     if event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED then
         move_into_game_folder(obs.obs_frontend_get_last_replay(), game or foreground_game() or DESKTOP_FOLDER, "Replay")
-        play_sound()
+        if early_sounds > 0 and obs.os_gettime_ns() - early_since < SOUND_MATCH_NS then
+            early_sounds = early_sounds - 1
+        else
+            early_sounds = 0
+            play_sound()
+        end
     elseif event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED
         or event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED then
         status_dirty = true
@@ -453,7 +522,10 @@ local function check_commands()
     elseif command == "stop" then
         obs.obs_frontend_replay_buffer_stop()
     elseif command == "save" then
+        save_requested()
         obs.obs_frontend_replay_buffer_save()
+    elseif command == "sound" then
+        load_sounds()
     elseif command == "recordstart" then
         start_recording()
     elseif command == "recordstop" then
@@ -480,7 +552,6 @@ end
 function script_defaults(settings)
     obs.obs_data_set_default_bool(settings, "capture_game", true)
     obs.obs_data_set_default_bool(settings, "sort_by_game", true)
-    obs.obs_data_set_default_bool(settings, "save_sound", true)
     obs.obs_data_set_default_string(settings, "recordings_dir", "")
     obs.obs_data_set_default_bool(settings, "stretch_narrow", true)
 end
@@ -488,7 +559,6 @@ end
 function script_load(settings)
     capture_game = obs.obs_data_get_bool(settings, "capture_game")
     sort_by_game = obs.obs_data_get_bool(settings, "sort_by_game")
-    save_sound = obs.obs_data_get_bool(settings, "save_sound")
     recordings_dir = obs.obs_data_get_string(settings, "recordings_dir")
     stretch_narrow = obs.obs_data_get_bool(settings, "stretch_narrow")
 
@@ -496,9 +566,25 @@ function script_load(settings)
     command_file = script_path() .. "command.txt"
     status_file = script_path() .. "status.txt"
     levels_file = script_path() .. "levels.txt"
+    load_sounds()
+
+    -- bound to the same keys as obs's own save hotkey. obs runs both: this one only plays the sound,
+    -- so saving still works even if the script is off
+    save_hotkey = obs.obs_hotkey_register_frontend("obshadow.save_sound", "OBShadow: clip sound", on_save_hotkey)
+    local bindings = obs.obs_data_get_array(settings, "save_sound_hotkey")
+    obs.obs_hotkey_load(save_hotkey, bindings)
+    obs.obs_data_array_release(bindings)
 
     obs.obs_frontend_add_event_callback(on_event)
     obs.timer_add(check_commands, COMMAND_MS)
+end
+
+function script_save(settings)
+    if save_hotkey ~= nil then
+        local bindings = obs.obs_hotkey_save(save_hotkey)
+        obs.obs_data_set_array(settings, "save_sound_hotkey", bindings)
+        obs.obs_data_array_release(bindings)
+    end
 end
 
 function script_unload()

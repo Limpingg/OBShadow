@@ -179,6 +179,11 @@ namespace OBShadow
         private readonly int max;
         private int value;
         private float meterDb = FloorDb;
+
+        // a plain slider (like volume) has no level meter and its own readout
+        public bool ShowsMeter { get; set; } = true;
+        public Func<int, string> Format { get; set; } = v => v > 0 ? "+" + v + " dB" : v + " dB";
+        public int Origin { get; set; }
         private bool dragging;
 
         // while dragging, then once more when the change is done
@@ -309,7 +314,7 @@ namespace OBShadow
             int meterHeight = Ui.S(5);
             float[] edges = { FloorDb, WarnDb, HotDb, 0 };
             Color[] colors = { Good, Warn, Theme.Danger };
-            for (int i = 0; i < colors.Length; i++)
+            for (int i = 0; ShowsMeter && i < colors.Length; i++)
             {
                 int from = XForMeter(edges[i]);
                 int to = XForMeter(edges[i + 1]);
@@ -334,15 +339,18 @@ namespace OBShadow
             {
                 graphics.FillRectangle(track, Left0, trackTop, Right0 - Left0, trackHeight);
             }
-            int zero = XFor(0);
+            int zero = XFor(Origin);
             int knobX = XFor(value);
             using (var fill = new SolidBrush(Color.FromArgb(alpha, Theme.Accent)))
             {
                 graphics.FillRectangle(fill, Math.Min(zero, knobX), trackTop, Math.Abs(knobX - zero), trackHeight);
             }
-            using (var tick = new Pen(Theme.Slash, Math.Max(1, Ui.S(2))))
+            if (ShowsMeter)
             {
-                graphics.DrawLine(tick, zero, TrackY - Ui.S(7), zero, TrackY + Ui.S(7));
+                using (var tick = new Pen(Theme.Slash, Math.Max(1, Ui.S(2))))
+                {
+                    graphics.DrawLine(tick, zero, TrackY - Ui.S(7), zero, TrackY + Ui.S(7));
+                }
             }
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -360,9 +368,9 @@ namespace OBShadow
             }
             graphics.SmoothingMode = SmoothingMode.None;
 
-            string text = value > 0 ? "+" + value + " dB" : value + " dB";
+            string text = Format(value);
             var textBox = new Rectangle(Width - TextWidth, 0, TextWidth, Height);
-            TextRenderer.DrawText(graphics, text, Ui.Text(12.5F), textBox, value == 0 ? Theme.Muted : Theme.Text,
+            TextRenderer.DrawText(graphics, text, Ui.Text(12.5F), textBox, value == Origin && ShowsMeter ? Theme.Muted : Theme.Text,
                 TextFormatFlags.Right | TextFormatFlags.Bottom | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
     }

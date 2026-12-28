@@ -30,6 +30,7 @@ namespace OBShadow
         public const string MicOn = "micon";
         public const string MicOff = "micoff";
         public const string LevelsCommand = "levels";
+        public const string ReloadSounds = "sound";
 
         private static readonly object SettingsLock = new object();
 
@@ -288,9 +289,21 @@ namespace OBShadow
                 state.Save(ctx);
             }
 
+            bool soundChanged = current.SaveSound != next.SaveSound || current.SaveSoundName != next.SaveSoundName
+                || current.SaveSoundVolume != next.SaveSoundVolume || current.CustomSoundPath != next.CustomSoundPath;
+            if (soundChanged)
+            {
+                Sounds.Write(ctx, next);
+            }
+
             if (current.NeedsObsRestart(next))
             {
                 RestartWith(ctx, next, state);
+            }
+            else if (soundChanged && Obs.IsRunning(ctx))
+            {
+                // the script keeps sounds in memory, so it reads the new ones now
+                Send(ctx, ReloadSounds);
             }
             next.Save(ctx);
         }

@@ -84,6 +84,42 @@ namespace OBShadow
             return Math.Max(MinimumMemoryMb, Math.Min(wanted, MaximumMemoryMb));
         }
 
+        // the app whose window covers a whole monitor right now, or 0
+        public static int FullscreenForegroundProcess()
+        {
+            IntPtr window = GetForegroundWindow();
+            if (window == IntPtr.Zero || !GetWindowRect(window, out Rect rect))
+            {
+                return 0;
+            }
+            System.Drawing.Rectangle screen = System.Windows.Forms.Screen.FromHandle(window).Bounds;
+            bool fills = rect.Left <= screen.Left && rect.Top <= screen.Top && rect.Right >= screen.Right && rect.Bottom >= screen.Bottom;
+            if (!fills)
+            {
+                return 0;
+            }
+            GetWindowThreadProcessId(window, out uint pid);
+            return (int)pid;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out Rect rect);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
         public static int TotalMemoryGb()
         {
             var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };

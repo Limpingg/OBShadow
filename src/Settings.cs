@@ -25,6 +25,14 @@ namespace OBShadow
         public string ClipsDir { get; set; }
         public string RecordingsDir { get; set; }
         public bool SaveSound { get; set; } = true;
+        public string SaveSoundName { get; set; } = Sounds.Classic;
+        public int SaveSoundVolume { get; set; } = 70;
+        public string CustomSoundPath { get; set; } = "";
+
+        public const string NotifyAll = "all";
+        public const string NotifyProblems = "problems";
+        public const string NotifyOff = "off";
+        public string Notifications { get; set; } = NotifyAll;
         public bool SortByGame { get; set; } = true;
 
         public string Capture { get; set; } = CaptureGame;
@@ -163,6 +171,11 @@ namespace OBShadow
             a.StartAtLogin = b.StartAtLogin;
             a.GameBarOff = b.GameBarOff;
             a.CheckUpdates = b.CheckUpdates;
+            a.Notifications = b.Notifications;
+            a.SaveSound = b.SaveSound;
+            a.SaveSoundName = b.SaveSoundName;
+            a.SaveSoundVolume = b.SaveSoundVolume;
+            a.CustomSoundPath = b.CustomSoundPath;
             a.OverlayHotkey = b.OverlayHotkey;
             a.RecordHotkey = b.RecordHotkey;
             a.ScreenshotHotkey = b.ScreenshotHotkey;
