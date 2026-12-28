@@ -57,7 +57,19 @@ namespace OBShadow
         {
             public LevelSlider Slider { get; set; }
             public LevelMeter Meter { get; set; }
+            public Label Name { get; set; }
+            public string Key { get; set; }
+            public string Title { get; set; }
+            public string DeviceId { get; set; }
+            public bool ShowsApps { get; set; }
         }
+
+        // apps are looked up about once a second, the meters run 30 times faster
+        private const int AppsEveryTicks = 30;
+        private const int LevelsExtra = 60;
+        private int appsTick;
+        private Dictionary<string, List<string>> channelApps;
+        private readonly ToolTip nameTip = new ToolTip();
 
         public SettingsPanel(Context ctx, Settings draft, Companion owner, Action<bool> busyChanged, Action<bool> dialogChanged, Action<Settings> applied)
         {
@@ -107,6 +119,8 @@ namespace OBShadow
         private void BuildLevelsTab()
         {
             ClearLevelRows();
+            channelApps = channelApps ?? AudioApps.LoadRemembered(ctx);
+            appsTick = 0;
             GoXlrDevices goxlr = saved.GoXlrTracks ? GoXlr.Find() : null;
             int y = 0;
             foreach (LevelChannel channel in AudioLevels.Channels(saved, goxlr))
@@ -119,12 +133,24 @@ namespace OBShadow
                     levels[key] = slider.Value;
                     SendLevels();
                 };
-                AddRow(levelsPage, ref y, channel.Label, slider);
-                levelRows.Add(new LevelRow { Slider = slider, Meter = new LevelMeter(channel.DeviceId) });
+                // wider names here, so "System (Counter-Strike 2)" fits without cutting off
+                Label name = AddRow(levelsPage, ref y, channel.Label, slider, ControlWidth - LevelsExtra, ControlLeft + LevelsExtra);
+                name.AutoEllipsis = true;
+                levelRows.Add(new LevelRow
+                {
+                    Slider = slider,
+                    Meter = new LevelMeter(channel.DeviceId),
+                    Name = name,
+                    Key = key,
+                    Title = channel.Label,
+                    DeviceId = channel.DeviceId,
+                    // outputs only, a mic has no apps playing on it
+                    ShowsApps = key != AudioLevels.Mic,
+                });
             }
 
             y += Ui.S(Space.SM);
-            AddNote(levelsPage, y, "Turns each channel up or down in clips and recordings, right away, even mid-recording. The bars show how loud each one is after the change. Double-click a slider to reset it.");
+            AddNote(levelsPage, y, "Turns each channel up or down in clips and recordings, right away, even mid-recording. The apps in brackets are what plays on that channel, from your Windows sound settings. Double-click a slider to reset it.");
         }
 
         private void ClearLevelRows()
@@ -145,6 +171,32 @@ namespace OBShadow
             foreach (LevelRow row in levelRows)
             {
                 row.Slider.ShowPeak(row.Meter.Peak() * AudioLevels.Gain(row.Slider.Value));
+            }
+            if (appsTick-- <= 0)
+            {
+                appsTick = AppsEveryTicks;
+                UpdateChannelNames();
+            }
+        }
+
+        // "System (Counter-Strike 2)": what's playing there now, or what was last time, so routing never has to be remembered
+        private void UpdateChannelNames()
+        {
+            bool changed = false;
+            foreach (LevelRow row in levelRows.Where(r => r.ShowsApps))
+            {
+                changed |= AudioApps.Remember(channelApps, row.Key, AudioApps.Playing(row.DeviceId));
+                channelApps.TryGetValue(row.Key, out List<string> apps);
+                string text = apps == null || apps.Count == 0 ? row.Title : row.Title + " (" + string.Join(", ", apps) + ")";
+                if (row.Name.Text != text)
+                {
+                    row.Name.Text = text;
+                    nameTip.SetToolTip(row.Name, text);
+                }
+            }
+            if (changed)
+            {
+                AudioApps.SaveRemembered(ctx, channelApps);
             }
         }
 
@@ -186,6 +238,7 @@ namespace OBShadow
             if (disposing)
             {
                 meterTimer?.Dispose();
+                nameTip.Dispose();
                 owner.UpdateFound -= ShowUpdateButton;
                 foreach (LevelRow row in levelRows)
                 {
@@ -507,13 +560,15 @@ namespace OBShadow
             };
         }
 
-        private void AddRow(Panel panel, ref int y, string label, Control control, int width = ControlWidth)
+        private Label AddRow(Panel panel, ref int y, string label, Control control, int width = ControlWidth, int left = ControlLeft)
         {
-            panel.Controls.Add(NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
-            control.Location = new Point(Ui.S(ControlLeft), y + Ui.S(4));
+            Label name = NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(left - (ControlLeft - LabelWidth)), Ui.S(24)), Theme.Text, 13);
+            panel.Controls.Add(name);
+            control.Location = new Point(Ui.S(left), y + Ui.S(4));
             control.Width = Ui.S(width);
             panel.Controls.Add(control);
             y += Ui.S(RowHeight);
+            return name;
         }
 
         private ToggleSwitch AddToggleRow(Panel panel, ref int y, string label, bool value, Action<bool> changed)
