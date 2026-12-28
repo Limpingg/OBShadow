@@ -1,10 +1,15 @@
 name: Release
 
-# push a tag like v0.7.0 and this builds the app, the setup wizard and a checksum, and attaches them to the release
+# push a tag like v0.7.0 or 0.7.0 (or publish a release with one) and this builds the app, the setup wizard
+# and checksums, and attaches them to that release. to rebuild an existing release, use Run workflow and give its tag
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '[0-9]*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and attach to, like 0.7.0 (leave empty to only build)'
+        required: false
 
 permissions:
   contents: write
@@ -12,8 +17,12 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG || github.ref }}
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -25,8 +34,8 @@ jobs:
         run: |
           [xml]$proj = Get-Content OBShadow.csproj
           $v = $proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
-            throw "Tag ${{ github.ref_name }} doesn't match the project version $v"
+          if ($env:TAG -and $env:TAG.TrimStart('v', 'V') -ne $v) {
+            throw "Tag $env:TAG doesn't match the project version $v"
           }
           "value=$v" >> $env:GITHUB_OUTPUT
 
@@ -60,13 +69,13 @@ jobs:
           path: dist/*
 
       - name: Attach to release
-        if: github.ref_type == 'tag'
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release view "${{ github.ref_name }}" 2>$null
+          gh release view "$env:TAG" 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create "${{ github.ref_name }}" --title "OBShadow ${{ steps.version.outputs.value }}" --generate-notes
+            gh release create "$env:TAG" --title "OBShadow ${{ steps.version.outputs.value }}" --generate-notes
           }
-          gh release upload "${{ github.ref_name }}" dist/OBShadow.exe dist/OBShadow.exe.sha256 dist/OBShadow-Setup.exe dist/OBShadow-Setup.exe.sha256 --clobber
+          gh release upload "$env:TAG" dist/OBShadow.exe dist/OBShadow.exe.sha256 dist/OBShadow-Setup.exe dist/OBShadow-Setup.exe.sha256 --clobber
