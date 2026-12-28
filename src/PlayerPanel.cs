@@ -4,7 +4,10 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
+using CancellationTokenSource = System.Threading.CancellationTokenSource;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace OBShadow
@@ -34,6 +37,29 @@ namespace OBShadow
 
         private readonly Panel frame = new Panel { BackColor = Color.Black };
         private readonly IconButton playButton = new IconButton(Icons.Play) { Boxed = true };
+        private readonly IconButton backButton = new IconButton(Icons.SkipBack) { Boxed = true };
+        private readonly IconButton forwardButton = new IconButton(Icons.SkipForward) { Boxed = true };
+
+        // editing: trim keeps part of a clip, delete sends it to the recycle bin
+        private readonly Panel editRule = new Panel { BackColor = Theme.Border };
+        private readonly Label editTitle = NewLabel(TypeSize.Body, Theme.Text);
+        private readonly ActionButton trimButton = new ActionButton("Trim", Icons.Trim);
+        private readonly ActionButton removeButton = new ActionButton("Delete", Icons.Delete);
+        private readonly Label trimInfo = NewLabel(TypeSize.Body, Theme.Muted);
+        private readonly ActionButton startButton = new ActionButton("Set start", null, false, "I");
+        private readonly ActionButton endButton = new ActionButton("Set end", null, false, "O");
+        private readonly ActionButton saveCopyButton = new ActionButton("Save as new clip", Icons.Save, true);
+        private readonly ActionButton replaceButton = new ActionButton("Replace", Icons.Check);
+        private readonly ActionButton stopEditButton = new ActionButton("Cancel", Icons.Cancel);
+        private readonly ProgressLine editBar = new ProgressLine();
+        private readonly Label editError = NewLabel(TypeSize.Body, Theme.ErrorText);
+        private readonly System.Windows.Forms.Timer removeReset = new System.Windows.Forms.Timer { Interval = 3000 };
+        private bool trimming;
+        private bool saving;
+        private bool confirmRemove;
+        private CancellationTokenSource saveCancel;
+
+        private const int SkipSeconds = 5;
         private readonly ProgressLine scrub = new ProgressLine { Interactive = true };
         private readonly Label clock = NewLabel(TypeSize.Body, Theme.Muted);
         private readonly ThumbStrip strip;
@@ -76,6 +102,8 @@ namespace OBShadow
         private bool showDelete;
 
         public event Action<LibraryFile> FilePicked;
+        // a file was made, replaced or deleted: the gallery rescans and shows this path, or the folder if null
+        public event Action<string> FilesChanged;
 
         public PlayerPanel(Context ctx, Uploader uploads, MediaCache cache, Func<bool> confirmUpload, Action closeOverlay)
         {
@@ -90,6 +118,9 @@ namespace OBShadow
             strip.Picked += picked => FilePicked?.Invoke(picked);
 
             playButton.Click += (_, __) => Toggle();
+            backButton.Click += (_, __) => Skip(-SkipSeconds);
+            forwardButton.Click += (_, __) => Skip(SkipSeconds);
+            scrub.TrimChanged += (_, __) => UpdateTrimInfo();
             scrub.Seeking += value =>
             {
                 if (video != null)
@@ -101,6 +132,8 @@ namespace OBShadow
 
             Controls.Add(frame);
             Controls.Add(playButton);
+            Controls.Add(backButton);
+            Controls.Add(forwardButton);
             Controls.Add(scrub);
             Controls.Add(clock);
             Controls.Add(strip);
@@ -122,6 +155,25 @@ namespace OBShadow
                 side.Controls.Add(right);
             }
             uploadTitle.Font = Ui.Strong(TypeSize.Heading);
+            editTitle.Font = Ui.Strong(TypeSize.Heading);
+            editTitle.Text = "Edit";
+            side.Controls.AddRange(new Control[]
+            {
+                editTitle, trimButton, removeButton, trimInfo, startButton, endButton, saveCopyButton, replaceButton, stopEditButton, editBar, editError, editRule,
+            });
+            trimButton.Click += (_, __) => StartTrim();
+            removeButton.Click += (_, __) => RemoveClicked();
+            startButton.Click += (_, __) => SetTrimPoint(true);
+            endButton.Click += (_, __) => SetTrimPoint(false);
+            saveCopyButton.Click += (_, __) => SaveTrim(false);
+            replaceButton.Click += (_, __) => SaveTrim(true);
+            stopEditButton.Click += (_, __) => StopTrim();
+            removeReset.Tick += (_, __) =>
+            {
+                removeReset.Stop();
+                confirmRemove = false;
+                removeButton.Label = "Delete";
+            };
             side.Controls.AddRange(new Control[]
             {
                 folderButton, copyButton, rule, uploadTitle, uploadRight, uploadBar, uploadDetail, uploadError, linkBox, uploadButton, deleteButton, cancelButton, uploadFine,
@@ -166,6 +218,7 @@ namespace OBShadow
 
             video.Load(file.Path);
             scrub.Value = 0;
+            EndEditing();
             copyReset.Stop();
             copyButton.Hint = FileHint;
             strip.Set(files, file);
@@ -205,6 +258,8 @@ namespace OBShadow
         {
             if (disposing)
             {
+                saveCancel?.Cancel();
+                removeReset.Dispose();
                 tick.Dispose();
                 copyReset.Dispose();
                 cache.Updated -= UpdateDetails;
@@ -238,10 +293,12 @@ namespace OBShadow
 
             frame.SetBounds(margin, margin, width, videoHeight);
             int y = frame.Bottom + gap;
-            playButton.SetBounds(margin, y, controls, controls);
+            backButton.SetBounds(margin, y, controls, controls);
+            playButton.SetBounds(backButton.Right + Ui.S(Space.SM), y, controls, controls);
+            forwardButton.SetBounds(playButton.Right + Ui.S(Space.SM), y, controls, controls);
             int clockWidth = Ui.S(110);
             clock.SetBounds(margin + width - clockWidth, y, clockWidth, controls);
-            scrub.SetBounds(playButton.Right + gap, y, width - controls - clockWidth - gap * 2, controls);
+            scrub.SetBounds(forwardButton.Right + gap, y, margin + width - clockWidth - gap - forwardButton.Right - gap, controls);
             y += controls + gap;
             strip.SetBounds(margin, y, width, StripHeight(width));
             strip.Gap = stripGap;
@@ -274,8 +331,69 @@ namespace OBShadow
             y += button + Ui.S(Space.SM);
             copyButton.SetBounds(0, y, width, button);
             y += button + Ui.S(Space.LG);
+            editRule.SetBounds(0, y, width, 1);
+            y += Ui.S(Space.LG);
+
+            int half = (width - Ui.S(Space.SM)) / 2;
+            editTitle.SetBounds(0, y, Ui.S(80), Ui.S(22));
+            trimInfo.SetBounds(Ui.S(80), y, width - Ui.S(80), Ui.S(22));
+            y += Ui.S(28);
+            foreach (Control control in new Control[] { trimButton, removeButton, startButton, endButton, saveCopyButton, replaceButton, stopEditButton, editBar, editError })
+            {
+                control.Visible = false;
+            }
+            trimInfo.Visible = trimming;
+            if (!trimming)
+            {
+                trimButton.SetBounds(0, y, half, button);
+                removeButton.SetBounds(width - half, y, half, button);
+                trimButton.Visible = removeButton.Visible = true;
+                y += button + Ui.S(Space.SM);
+            }
+            else
+            {
+                startButton.SetBounds(0, y, half, button);
+                endButton.SetBounds(width - half, y, half, button);
+                y += button + Ui.S(Space.SM);
+                saveCopyButton.SetBounds(0, y, width, button);
+                y += button + Ui.S(Space.SM);
+                replaceButton.SetBounds(0, y, half, button);
+                stopEditButton.SetBounds(width - half, y, half, button);
+                y += button + Ui.S(Space.SM);
+                startButton.Visible = endButton.Visible = saveCopyButton.Visible = replaceButton.Visible = stopEditButton.Visible = true;
+                startButton.Enabled = endButton.Enabled = saveCopyButton.Enabled = replaceButton.Enabled = !saving;
+                stopEditButton.Label = saving ? "Stop" : "Cancel";
+                if (saving)
+                {
+                    editBar.SetBounds(0, y, width, Ui.S(12));
+                    editBar.Visible = true;
+                    y += Ui.S(12 + Space.SM);
+                }
+            }
+            if (!string.IsNullOrEmpty(editError.Text))
+            {
+                int errorHeight = TextRenderer.MeasureText(editError.Text, editError.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
+                editError.SetBounds(0, y, width, errorHeight + 2);
+                editError.Visible = true;
+                y += errorHeight + Ui.S(Space.SM);
+            }
+            y += Ui.S(Space.SM);
             rule.SetBounds(0, y, width, 1);
             y += Ui.S(Space.LG);
+
+            // there's no room for both, and uploading half an edit makes no sense
+            foreach (Control control in new Control[] { uploadTitle, uploadRight, uploadBar, uploadDetail, uploadError, linkBox, uploadButton, deleteButton, cancelButton, uploadFine })
+            {
+                if (trimming)
+                {
+                    control.SetBounds(0, -1000, 1, 1);
+                }
+            }
+            rule.Visible = !trimming;
+            if (trimming)
+            {
+                return;
+            }
 
             // visible reads false while the page is hidden, so this goes off the state instead
             bool uploading = shownState == UploadState.Uploading;
@@ -346,6 +464,11 @@ namespace OBShadow
             if (!scrub.Dragging && video.Length > TimeSpan.Zero)
             {
                 scrub.Value = (double)video.Position.Ticks / video.Length.Ticks;
+                // while trimming, play loops over the part that's kept, so it can be checked before saving
+                if (trimming && video.Playing && scrub.Value >= scrub.TrimEnd)
+                {
+                    video.Position = At(scrub.TrimStart);
+                }
             }
             UpdateClock();
         }
@@ -385,14 +508,235 @@ namespace OBShadow
 
         private void OnVideoKey(System.Windows.Input.Key key)
         {
-            if (key == System.Windows.Input.Key.Space)
+            if (key == System.Windows.Input.Key.Escape)
+            {
+                closeOverlay();
+                return;
+            }
+            HandleKey((Keys)System.Windows.Input.KeyInterop.VirtualKeyFromKey(key));
+        }
+
+        // space plays, left and right skip 5 seconds, i and o set the trim's start and end
+        public bool HandleKey(Keys key)
+        {
+            if (video == null || file == null)
+            {
+                return false;
+            }
+            switch (key)
+            {
+                case Keys.Space:
+                    Toggle();
+                    return true;
+                case Keys.Left:
+                    Skip(-SkipSeconds);
+                    return true;
+                case Keys.Right:
+                    Skip(SkipSeconds);
+                    return true;
+                case Keys.I:
+                case Keys.O:
+                    if (!trimming)
+                    {
+                        StartTrim();
+                    }
+                    SetTrimPoint(key == Keys.I);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private TimeSpan At(double fraction)
+        {
+            return TimeSpan.FromTicks((long)(video.Length.Ticks * fraction));
+        }
+
+        private void Skip(int seconds)
+        {
+            if (video == null || video.Length <= TimeSpan.Zero)
+            {
+                return;
+            }
+            TimeSpan next = video.Position + TimeSpan.FromSeconds(seconds);
+            video.Position = next < TimeSpan.Zero ? TimeSpan.Zero : next > video.Length ? video.Length : next;
+            scrub.Value = (double)video.Position.Ticks / video.Length.Ticks;
+            UpdateClock();
+        }
+
+        private void StartTrim()
+        {
+            if (video == null || video.HasFailed || video.Length <= TimeSpan.Zero)
+            {
+                return;
+            }
+            trimming = true;
+            editError.Text = "";
+            scrub.SetTrim(0, 1);
+            scrub.TrimVisible = true;
+            UpdateTrimInfo();
+            LayoutSide();
+        }
+
+        private void SetTrimPoint(bool start)
+        {
+            if (!trimming || saving)
+            {
+                return;
+            }
+            double at = scrub.Value;
+            scrub.SetTrim(start ? at : scrub.TrimStart, start ? scrub.TrimEnd : at);
+            UpdateTrimInfo();
+        }
+
+        private void UpdateTrimInfo()
+        {
+            if (video == null || video.Length <= TimeSpan.Zero)
+            {
+                return;
+            }
+            trimInfo.TextAlign = ContentAlignment.MiddleRight;
+            trimInfo.Text = Library.LengthText(At(scrub.TrimStart)) + " to " + Library.LengthText(At(scrub.TrimEnd))
+                + "  (" + Library.LengthText(At(scrub.TrimEnd) - At(scrub.TrimStart)) + ")";
+        }
+
+        private void StopTrim()
+        {
+            if (saving)
+            {
+                saveCancel?.Cancel();
+                return;
+            }
+            EndEditing();
+            LayoutSide();
+        }
+
+        private void EndEditing()
+        {
+            trimming = false;
+            scrub.TrimVisible = false;
+            editError.Text = "";
+            confirmRemove = false;
+            removeButton.Label = "Delete";
+        }
+
+        // a copy goes next to the original. replace keeps the original in the recycle bin, so it can be undone
+        private async void SaveTrim(bool replace)
+        {
+            if (saving || video == null)
+            {
+                return;
+            }
+            TimeSpan start = At(scrub.TrimStart);
+            TimeSpan end = At(scrub.TrimEnd);
+            if (end - start < TimeSpan.FromSeconds(1))
+            {
+                editError.Text = "Keep at least one second.";
+                LayoutSide();
+                return;
+            }
+            if (start <= TimeSpan.FromMilliseconds(100) && end >= video.Length - TimeSpan.FromMilliseconds(100))
+            {
+                editError.Text = "Move a handle first: the whole clip is still selected.";
+                LayoutSide();
+                return;
+            }
+
+            string source = file.Path;
+            string folder = Path.GetDirectoryName(source);
+            string name = Path.GetFileNameWithoutExtension(source);
+            string target = Path.Combine(folder, name + (replace ? " (editing)" : " (trimmed)") + ".mp4");
+            saving = true;
+            editError.Text = "";
+            editBar.Value = 0;
+            if (video.Playing)
             {
                 Toggle();
             }
-            else if (key == System.Windows.Input.Key.Escape)
+            LayoutSide();
+            saveCancel = new CancellationTokenSource();
+            string show = null;
+            try
             {
-                closeOverlay();
+                string made = await ClipEditor.TrimAsync(source, start, end, target, new Progress<double>(p => editBar.Value = p), saveCancel.Token);
+                show = made;
+                if (replace)
+                {
+                    video.Unload();
+                    string final = Path.ChangeExtension(source, ".mp4");
+                    await Task.Run(() =>
+                    {
+                        Recycle(source);
+                        if (File.Exists(final))
+                        {
+                            Recycle(final);
+                        }
+                        File.Move(made, final);
+                    });
+                    show = final;
+                    cache.Forget(final);
+                }
             }
+            catch (OperationCanceledException)
+            {
+                editError.Text = "";
+            }
+            catch (Exception e)
+            {
+                ctx.Log("Trim failed: " + e);
+                editError.Text = e is SetupException ? e.Message : "Couldn't save the edit: " + e.Message;
+            }
+            saving = false;
+            saveCancel.Dispose();
+            saveCancel = null;
+            if (show != null)
+            {
+                EndEditing();
+                FilesChanged?.Invoke(show);
+            }
+            else
+            {
+                LayoutSide();
+            }
+        }
+
+        // a second click within 3 seconds deletes, so one stray click can't. it goes to the recycle bin
+        private void RemoveClicked()
+        {
+            if (!confirmRemove)
+            {
+                confirmRemove = true;
+                removeButton.Label = "Sure?";
+                removeReset.Stop();
+                removeReset.Start();
+                return;
+            }
+            removeReset.Stop();
+            confirmRemove = false;
+            removeButton.Label = "Delete";
+            int index = files.FindIndex(f => f.Path == file.Path);
+            LibraryFile neighbour = index >= 0 && index + 1 < files.Count ? files[index + 1] : index > 0 ? files[index - 1] : null;
+            string path = file.Path;
+            video.Unload();
+            try
+            {
+                Recycle(path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is OperationCanceledException)
+            {
+                editError.Text = "Couldn't delete it: " + e.Message;
+                video.Load(path);
+                LayoutSide();
+                return;
+            }
+            FilesChanged?.Invoke(neighbour?.Path);
+        }
+
+        private static void Recycle(string path)
+        {
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
+                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
         }
 
         private void ShowInFolder()

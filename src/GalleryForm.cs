@@ -184,9 +184,8 @@ namespace OBShadow
             {
                 dock.CloseIfIdle();
             }
-            else if (e.KeyCode == Keys.Space && openFile != null)
+            else if (openFile != null && player.HandleKey(e.KeyCode))
             {
-                player.Toggle();
                 e.Handled = true;
             }
         }
@@ -266,11 +265,42 @@ namespace OBShadow
             {
                 player = new PlayerPanel(ctx, owner.Uploads, cache, ConfirmUpload, dock.CloseForOtherApp);
                 player.FilePicked += OpenFile;
+                player.FilesChanged += OnFilesChanged;
                 Controls.Add(player);
                 LayoutPage();
             }
             Render();
             player.Open(Library.Sorted(openFolder, BySize), file, openFolder.Name);
+        }
+
+        // after a trim or delete: rescan, then show the new file, or the next one, or the folder once it's empty
+        private async void OnFilesChanged(string show)
+        {
+            int number = ++scanNumber;
+            Settings saved = Settings.Load(ctx);
+            string root = Kind == LibraryKind.Clips ? saved.ClipsDir : saved.RecordingsDir;
+            List<LibraryFolder> found = await Task.Run(() => Library.Scan(root, null));
+            if (IsDisposed || number != scanNumber)
+            {
+                return;
+            }
+            folders = found;
+            string folderName = openFolder?.Name;
+            LibraryFolder folder = show == null ? null
+                : folders.FirstOrDefault(f => f.Files.Any(x => string.Equals(x.Path, show, StringComparison.OrdinalIgnoreCase)));
+            folder = folder ?? folders.FirstOrDefault(f => f.Name == folderName);
+            LibraryFile file = folder == null ? null : show == null ? null
+                : folder.Files.FirstOrDefault(x => string.Equals(x.Path, show, StringComparison.OrdinalIgnoreCase));
+            openFolder = folder;
+            if (file != null)
+            {
+                OpenFile(file);
+                return;
+            }
+            player.Unload();
+            openFile = null;
+            ShowCurrentGrid();
+            Render();
         }
 
         private void GoBack()

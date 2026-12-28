@@ -942,12 +942,21 @@ namespace OBShadow
     }
 
     // shows how far along something is, and seeks when it's interactive
+    // a progress or scrub bar. with Trim on, it also shows the part being kept, with a handle at each end
     public sealed class ProgressLine : PaintedControl
     {
+        private const int HandleGrab = 10;
+
         private double value;
         private bool dragging;
+        private int draggingHandle = -1;
+        private bool trimVisible;
+        private double trimStart;
+        private double trimEnd = 1;
 
         public event Action<double> Seeking;
+        // while a handle moves; start and end are 0 to 1
+        public event Action<double, double> TrimChanged;
 
         public bool Interactive { get; set; }
         public bool Dragging => dragging;
@@ -958,28 +967,77 @@ namespace OBShadow
             set => Change(ref this.value, Math.Max(0, Math.Min(1, value)));
         }
 
+        public bool TrimVisible
+        {
+            get => trimVisible;
+            set => Change(ref trimVisible, value);
+        }
+
+        public double TrimStart => trimStart;
+        public double TrimEnd => trimEnd;
+
+        public void SetTrim(double start, double end)
+        {
+            trimStart = Math.Max(0, Math.Min(start, end));
+            trimEnd = Math.Min(1, Math.Max(start, end));
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics graphics = e.Graphics;
             graphics.Clear(BackColor);
             int thickness = Ui.S(6);
             var track = new Rectangle(0, (Height - thickness) / 2, Width - 1, thickness);
-            Ui.FillRound(graphics, Theme.Border, track, thickness / 2);
+            Ui.FillRound(graphics, trimVisible ? Theme.Border : Theme.Active, track, thickness / 2);
+            if (trimVisible)
+            {
+                // the part that's kept is lighter, what's cut off stays dark
+                int from = X(trimStart);
+                int to = X(trimEnd);
+                Ui.FillRound(graphics, Theme.Slash, new Rectangle(from, track.Y, Math.Max(to - from, thickness), thickness), thickness / 2);
+            }
             int filled = (int)Math.Round(track.Width * value);
             if (filled > 0)
             {
                 Ui.FillRound(graphics, Theme.Accent, new Rectangle(track.X, track.Y, Math.Max(filled, thickness), thickness), thickness / 2);
             }
+            if (trimVisible)
+            {
+                int handleWidth = Ui.S(6);
+                int handleHeight = Math.Min(Height - Ui.S(4), Ui.S(26));
+                foreach (double at in new[] { trimStart, trimEnd })
+                {
+                    var handle = new Rectangle(X(at) - handleWidth / 2, (Height - handleHeight) / 2, handleWidth, handleHeight);
+                    Ui.FillRound(graphics, Theme.Text, handle, handleWidth / 2);
+                }
+            }
+        }
+
+        private int X(double at)
+        {
+            return (int)Math.Round((Width - 1) * at);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (Interactive)
+            if (!Interactive)
             {
-                dragging = true;
-                Seek(e.X);
+                return;
             }
+            dragging = true;
+            draggingHandle = -1;
+            if (trimVisible)
+            {
+                int toStart = Math.Abs(e.X - X(trimStart));
+                int toEnd = Math.Abs(e.X - X(trimEnd));
+                if (Math.Min(toStart, toEnd) <= Ui.S(HandleGrab))
+                {
+                    draggingHandle = toStart <= toEnd ? 0 : 1;
+                }
+            }
+            Seek(e.X);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -989,12 +1047,18 @@ namespace OBShadow
             {
                 Seek(e.X);
             }
+            else if (Interactive)
+            {
+                bool nearHandle = trimVisible && Math.Min(Math.Abs(e.X - X(trimStart)), Math.Abs(e.X - X(trimEnd))) <= Ui.S(HandleGrab);
+                Cursor = nearHandle ? Cursors.SizeWE : Cursors.Hand;
+            }
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
             dragging = false;
+            draggingHandle = -1;
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -1005,12 +1069,25 @@ namespace OBShadow
 
         private void Seek(int x)
         {
-            Value = (double)x / Math.Max(1, Width);
+            double at = Math.Max(0, Math.Min(1, (double)x / Math.Max(1, Width - 1)));
+            if (draggingHandle == 0)
+            {
+                trimStart = Math.Min(at, trimEnd);
+                TrimChanged?.Invoke(trimStart, trimEnd);
+                at = trimStart;
+            }
+            else if (draggingHandle == 1)
+            {
+                trimEnd = Math.Max(at, trimStart);
+                TrimChanged?.Invoke(trimStart, trimEnd);
+                at = trimEnd;
+            }
+            // the video follows the handle, so the cut point is what's on screen
+            Value = at;
             Seeking?.Invoke(value);
         }
     }
 
-    // clips / game / when, everything but the last part is a link back
     public sealed class Breadcrumb : PaintedControl
     {
         private readonly List<KeyValuePair<string, Action>> parts = new List<KeyValuePair<string, Action>>();

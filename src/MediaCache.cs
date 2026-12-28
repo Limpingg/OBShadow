@@ -89,6 +89,16 @@ namespace OBShadow
             }
         }
 
+        // a file that was replaced in place gets a fresh thumbnail and length next time it's asked for.
+        // the old thumbnail is left to the garbage collector, since something may still be drawing it
+        public void Forget(string path)
+        {
+            lock (gate)
+            {
+                done.Remove(path);
+            }
+        }
+
         public void Dispose()
         {
             lock (gate)

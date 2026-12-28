@@ -26,7 +26,7 @@ namespace OBShadow
         private readonly Grid badge = new Grid { Width = BadgeSize, Height = BadgeSize, IsHitTestVisible = false };
         private readonly TextBlock problem = new TextBlock
         {
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(161, 161, 170)),
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xa9, 0xb1, 0xbc)),
             FontSize = 14,
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
@@ -56,11 +56,11 @@ namespace OBShadow
 
         public VideoHost()
         {
-            badge.Children.Add(new Ellipse { Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 27)) });
+            badge.Children.Add(new Ellipse { Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xe6, 0x0f, 0x11, 0x14)) });
             badge.Children.Add(new Path
             {
                 Data = Geometry.Parse(PlayShape),
-                Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(244, 244, 245)),
+                Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xf2, 0xf4, 0xf6)),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(5, 0, 0, 0),
