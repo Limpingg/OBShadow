@@ -359,8 +359,8 @@ namespace OBShadow
             codecs.Add(new Choice("CPU x264 (heavy, can lower game fps)", Encoders.CodecCpu));
             AddRow(panel, ref y, "Encoder", codecCombo = NewCombo(codecs.ToArray(), draft.Codec, value => draft.Codec = (string)value));
 
-            AddToggleRow(panel, ref y, "Stretch 4:3 games", draft.StretchGame, value => draft.StretchGame = value);
-            AddHelp(panel, ref y, "Fills the frame, like stretched res. Off adds bars.");
+            AddToggleRow(panel, ref y, "Stretch 4:3 games", draft.StretchNarrowGames, value => draft.StretchNarrowGames = value);
+            AddHelp(panel, ref y, "4:3 and 5:4 games fill the whole frame, like stretched res. Widescreen games are never stretched.");
 
             UpdateCaptureHelp();
             return panel;

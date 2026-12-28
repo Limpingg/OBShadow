@@ -45,6 +45,11 @@ local capture_game = true
 local sort_by_game = true
 local save_sound = true
 local recordings_dir = ""
+local stretch_narrow = true
+local applied_bounds = nil
+-- 16:10 and narrower: 4:3 and 5:4 stretched res in cs2 and the like. widescreen games are never stretched
+local NARROW_ASPECT = 1.61
+local WIDE_CANVAS_ASPECT = 1.8
 
 local game = nil
 local connected = false
@@ -183,6 +188,43 @@ local function connect_game_source()
     obs.signal_handler_connect(handler, "unhooked", on_unhooked)
     obs.obs_source_release(source)
     return true
+end
+
+-- a narrow game fills the frame like it does on the monitor, instead of sitting between black bars.
+-- checked on the command timer, so it costs one size lookup every 200 ms
+local function apply_game_bounds()
+    local source = obs.obs_get_source_by_name(GAME_SOURCE)
+    if source == nil then
+        return
+    end
+    local width = obs.obs_source_get_width(source)
+    local height = obs.obs_source_get_height(source)
+    obs.obs_source_release(source)
+    if width == 0 or height == 0 then
+        return
+    end
+
+    local scene_source = obs.obs_get_source_by_name(SCENE)
+    if scene_source == nil then
+        return
+    end
+    local scene = obs.obs_scene_from_source(scene_source)
+    local item = obs.obs_scene_find_source(scene, GAME_SOURCE)
+    if item ~= nil then
+        local bounds = obs.vec2()
+        obs.obs_sceneitem_get_bounds(item, bounds)
+        local game_aspect = width / height
+        local canvas_aspect = bounds.y > 0 and bounds.x / bounds.y or 0
+        -- an ultrawide canvas would turn a stretched game into a funhouse mirror, so only 16:9 and 16:10 canvases stretch
+        local stretch = stretch_narrow and game_aspect <= NARROW_ASPECT and canvas_aspect <= WIDE_CANVAS_ASPECT
+            and game_aspect < canvas_aspect - 0.01
+        local wanted = stretch and obs.OBS_BOUNDS_STRETCH or obs.OBS_BOUNDS_SCALE_INNER
+        if wanted ~= applied_bounds then
+            obs.obs_sceneitem_set_bounds_type(item, wanted)
+            applied_bounds = wanted
+        end
+    end
+    obs.obs_source_release(scene_source)
 end
 
 local function apply_desktop_visible()
@@ -378,6 +420,9 @@ local function check_commands()
         status_dirty = false
         write_status()
     end
+    if capture_game and game ~= nil then
+        apply_game_bounds()
+    end
     run_moves()
     if levels_pending then
         apply_levels_when_loaded()
@@ -437,6 +482,7 @@ function script_defaults(settings)
     obs.obs_data_set_default_bool(settings, "sort_by_game", true)
     obs.obs_data_set_default_bool(settings, "save_sound", true)
     obs.obs_data_set_default_string(settings, "recordings_dir", "")
+    obs.obs_data_set_default_bool(settings, "stretch_narrow", true)
 end
 
 function script_load(settings)
@@ -444,6 +490,7 @@ function script_load(settings)
     sort_by_game = obs.obs_data_get_bool(settings, "sort_by_game")
     save_sound = obs.obs_data_get_bool(settings, "save_sound")
     recordings_dir = obs.obs_data_get_string(settings, "recordings_dir")
+    stretch_narrow = obs.obs_data_get_bool(settings, "stretch_narrow")
 
     sound_file = script_path() .. "saved.wav"
     command_file = script_path() .. "command.txt"

@@ -35,7 +35,9 @@ namespace OBShadow
         public string Codec { get; set; } = "h264";
 
         // for stretched resolutions like 1280x960 on a 16:9 monitor, so clips look like the game did
-        public bool StretchGame { get; set; }
+        // 4:3, 5:4 and 16:10 games fill the frame, widescreen ones never stretch. a new name so everyone starts on:
+        // the old all-or-nothing StretchGame defaulted off because it distorted widescreen games
+        public bool StretchNarrowGames { get; set; } = true;
 
         public bool RecordMic { get; set; } = true;
         public string MicDevice { get; set; } = DeviceDefault;

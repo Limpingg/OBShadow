@@ -29,7 +29,6 @@ namespace OBShadow
         private static readonly string[] SplitTrackNames = { "Mix", "Desktop", "Mic" };
 
         // obs bounds types: stretch fills the canvas, fit keeps the shape and adds black bars
-        private const int BoundsStretch = 1;
         private const int BoundsFit = 2;
 
         public static void WriteProfile(Context ctx, Settings settings, EncoderChoice encoder, DisplayInfo canvas, GoXlrDevices goxlr)
@@ -130,7 +129,8 @@ ReplayBuffer={hotkey.ToObsJson()}
                     { "limit_framerate", true },
                     { "capture_audio", false },
                 }, 0));
-                items.Add(SceneItem(2, GameSource, gameUuid, canvas, settings.StretchGame ? BoundsStretch : BoundsFit));
+                // starts as fit; the script switches 4:3 and 5:4 games to stretch once it sees the game's size
+                items.Add(SceneItem(2, GameSource, gameUuid, canvas, BoundsFit));
             }
 
             // each goxlr channel is its own windows output, so each gets a capture, and all of them feed the mix;
@@ -186,6 +186,7 @@ ReplayBuffer={hotkey.ToObsJson()}
                                             { "sort_by_game", settings.SortByGame },
                                             { "save_sound", settings.SaveSound },
                                             { "recordings_dir", settings.RecordingsDir.Replace('\\', '/') },
+                                            { "stretch_narrow", settings.StretchNarrowGames },
                                         }
                                     },
                                 },
