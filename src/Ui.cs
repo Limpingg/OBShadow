@@ -30,6 +30,41 @@ namespace OBShadow
         public const string Link = "\uE71B";
         public const string Retry = "\uE72C";
         public const string Delete = "\uE74D";
+        public const string Save = "\uE74E";
+        public const string Check = "\uE73E";
+        public const string Cancel = "\uE711";
+        public const string Volume = "\uE767";
+        public const string Levels = "\uE9E9";
+        public const string Keyboard = "\uE765";
+        public const string Power = "\uE7E8";
+        public const string Overlay = "\uE8A0";
+        public const string Setup = "\uE90F";
+    }
+
+    // one spacing scale for the whole app, everything sits on a 4px grid
+    public static class Space
+    {
+        public const int XS = 4;
+        public const int SM = 8;
+        public const int MD = 12;
+        public const int LG = 16;
+        public const int XL = 24;
+        public const int XXL = 32;
+
+        // how far content sits in from the edge of a window or panel
+        public const int Edge = 16;
+        public const int PageEdge = 24;
+
+        // one height for every clickable button and icon square, big enough to hit without aiming
+        public const int Control = 44;
+    }
+
+    // corners get rounder as things get bigger, and a box inside a box keeps the same gap all the way round
+    public static class Radius
+    {
+        public const int SM = 6;
+        public const int MD = 8;
+        public const int LG = 10;
     }
 
     // the overlay is laid out in 96 dpi pixels and scaled to whichever monitor it opens on
@@ -38,6 +73,7 @@ namespace OBShadow
         private const string TextFace = "Segoe UI";
         private const string StrongFace = "Segoe UI Semibold";
         private const string IconFace = "Segoe MDL2 Assets";
+        private const int MonitorPrimary = 1;
         private const int MonitorNearest = 2;
         private const int EffectiveDpi = 0;
         private const float BaseDpi = 96F;
@@ -57,6 +93,27 @@ namespace OBShadow
         {
             IntPtr monitor = MonitorFromWindow(window, MonitorNearest);
             Scale = GetDpiForMonitor(monitor, EffectiveDpi, out uint dpiX, out uint _) == 0 ? dpiX / BaseDpi : 1F;
+        }
+
+        // the setup window opens in the middle of the main monitor
+        public static void UsePrimaryMonitor()
+        {
+            IntPtr monitor = MonitorFromPoint(new Point(0, 0), MonitorPrimary);
+            Scale = GetDpiForMonitor(monitor, EffectiveDpi, out uint dpiX, out uint _) == 0 ? dpiX / BaseDpi : 1F;
+        }
+
+        // the tray menu wants pictures, so this draws a glyph into one
+        public static Bitmap IconImage(string icon, int px, Color color)
+        {
+            var image = new Bitmap(px, px);
+            using (Graphics graphics = Graphics.FromImage(image))
+            using (var font = new Font(IconFace, px * 0.8F, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var brush = new SolidBrush(color))
+            {
+                graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                graphics.DrawString(icon, font, brush, new RectangleF(0, 0, px, px), Centered);
+            }
+            return image;
         }
 
         public static int S(int value)
@@ -169,6 +226,9 @@ namespace OBShadow
 
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(Point point, int flags);
 
         [DllImport("shcore.dll")]
         private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);

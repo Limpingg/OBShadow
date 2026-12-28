@@ -33,7 +33,8 @@ namespace OBShadow
                 return Companion.Run(ctx, args.Contains("--login"));
             }
 
-            if (Setup.IsInstalled(ctx))
+            // setup and remove replace or delete the installed exe, a tray started from it would hold it open
+            if (Setup.IsInstalled(ctx) && action == null)
             {
                 Companion.EnsureRunning(ctx);
             }

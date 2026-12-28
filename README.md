@@ -35,10 +35,12 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 
 ## Install
 
-1. Download `OBShadow.exe` from the [latest release](https://github.com/Limpingg/OBShadow/releases/latest).
-2. Run it, click **Set up** and accept the admin prompt.
+1. Download `OBShadow-Setup.exe` from the [latest release](https://github.com/Limpingg/OBShadow/releases/latest).
+2. Run it and click through the wizard. At the end it sets up OBS for you, which asks for admin approval once.
 
-Or run this in PowerShell:
+OBShadow shows up in **Settings > Apps** like any other app, and uninstalling it there puts OBS and Windows back the way they were. Your clips are kept.
+
+Prefer no installer? Download `OBShadow.exe` instead, run it and click **Set up**. Or run this in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/Limpingg/OBShadow/main/install.ps1 | iex
@@ -48,6 +50,12 @@ irm https://raw.githubusercontent.com/Limpingg/OBShadow/main/install.ps1 | iex
 > The exe isn't code signed yet, so Windows SmartScreen may show a warning. Click **More info**, then **Run anyway**.
 
 **Requirements:** Windows 10 or 11. OBS Studio 31 or newer is installed for you if it's missing or out of date.
+
+## Updates
+
+Open the overlay, click the gear, then **General**. **Check now** asks GitHub for the newest release, and **Update to x.y.z** downloads it, checks it against its published SHA-256 checksum and runs setup again. Recording pauses for about a minute while OBS restarts.
+
+With **Check for updates** on (the default), the tray icon also checks once a day and lets you know when a new version is out. It never installs anything until you click **Update**, either in Settings or in the tray menu. The check is a single request to the GitHub API for this repo's latest release, and it sends nothing about you or your clips. Turn it off in the same place.
 
 ## Hotkeys
 
@@ -131,7 +139,8 @@ Set up or apply settings with the game closed. OBShadow sizes the recording to y
 
 OBShadow has no telemetry, analytics or accounts. It only goes online to:
 
-- download the OBS installer from OBS's official GitHub releases (setup only, and only if OBS is missing or outdated; the installer must be signed by OBS Project, LLC or it isn't run), and
+- download the OBS installer from OBS's official GitHub releases (setup only, and only if OBS is missing or outdated; the installer must be signed by OBS Project, LLC or it isn't run),
+- check this repo's latest release on GitHub once a day, if **Check for updates** is on, and download it only when you click **Update**, and
 - upload a clip to kappa.lol, only when you click **Upload**.
 
 ## Good to know

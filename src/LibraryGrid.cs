@@ -9,10 +9,10 @@ namespace OBShadow
     // the folder and clip grids, drawn by hand so a big library doesn't mean thousands of controls
     public sealed class LibraryGrid : PaintedControl
     {
-        private const int Inset = 24;
+        private const int Inset = Space.PageEdge;
         private const int FolderWidth = 186;
         private const int FolderHeight = 214;
-        private const int FolderGapX = 12;
+        private const int FolderGapX = Space.LG;
         private const int FolderGapY = 16;
         private const int ItemWidth = 232;
         private const int ItemGapX = 16;
@@ -189,7 +189,7 @@ namespace OBShadow
         {
             if (hovered)
             {
-                Ui.FillRound(graphics, Theme.Panel, tile, Ui.S(10));
+                Ui.FillRound(graphics, Theme.Panel, tile, Ui.S(Radius.LG));
             }
             int shapeX = tile.X + (tile.Width - Ui.S(132)) / 2;
             int shapeY = tile.Y + Ui.S(16);
@@ -199,20 +199,20 @@ namespace OBShadow
             int pad = Ui.S(8);
             int width = tile.Width - pad * 2;
             Ui.DrawLine(graphics, folder.Name, Ui.Strong(15), new Rectangle(tile.X + pad, y, width, Ui.S(22)), Theme.Text, TextFormatFlags.HorizontalCenter);
-            y += Ui.S(26);
+            y += Ui.S(22 + Space.XS);
             string count = Library.Plural(folder.Files.Count, noun) + ", " + Library.SizeText(folder.Size);
             Ui.DrawLine(graphics, count, Ui.Text(12.5F), new Rectangle(tile.X + pad, y, width, Ui.S(18)), Theme.Muted, TextFormatFlags.HorizontalCenter);
-            y += Ui.S(23);
+            y += Ui.S(18 + Space.XS);
             Ui.DrawLine(graphics, Library.When(folder.Modified), Ui.Text(12.5F), new Rectangle(tile.X + pad, y, width, Ui.S(18)), Theme.Muted, TextFormatFlags.HorizontalCenter);
         }
 
         private void DrawFile(Graphics graphics, LibraryFile file, Rectangle tile, bool hovered)
         {
             var thumb = new Rectangle(tile.X, tile.Y, tile.Width, tile.Width * 9 / 16);
-            VideoThumb.Draw(graphics, thumb, cache.Get(file.Path), hovered ? Theme.Accent : Theme.Border, 1F, 9, 8, 12);
-            int y = thumb.Bottom + Ui.S(8);
-            Ui.DrawLine(graphics, Library.When(file.Modified), Ui.Strong(14), new Rectangle(tile.X, y, tile.Width, Ui.S(21)), Theme.Text);
-            y += Ui.S(23);
+            VideoThumb.Draw(graphics, thumb, cache.Get(file.Path), hovered ? Theme.Accent : Theme.Border, 1F, Radius.MD, Space.SM, 12);
+            int y = thumb.Bottom + Ui.S(Space.SM);
+            Ui.DrawLine(graphics, Library.When(file.Modified), Ui.Strong(14), new Rectangle(tile.X, y, tile.Width, Ui.S(20)), Theme.Text);
+            y += Ui.S(20 + Space.XS);
             Ui.DrawLine(graphics, Library.SizeText(file.Size), Ui.Text(12.5F), new Rectangle(tile.X, y, tile.Width, Ui.S(18)), Theme.Muted);
         }
 
@@ -316,8 +316,8 @@ namespace OBShadow
             graphics.Restore(state);
 
             var badge = new Rectangle(x + Ui.S(78), y + Ui.S(52), Ui.S(44), Ui.S(44));
-            Ui.FillRound(graphics, Library.BadgeColor(name), badge, Ui.S(11));
-            Ui.DrawRound(graphics, Theme.Background, badge, Ui.S(11), Ui.S(2));
+            Ui.FillRound(graphics, Library.BadgeColor(name), badge, Ui.S(Radius.LG));
+            Ui.DrawRound(graphics, Theme.Background, badge, Ui.S(Radius.LG), Ui.S(2));
             Ui.DrawLine(graphics, Library.Monogram(name), Ui.Text(15, FontStyle.Bold), badge, Color.White, TextFormatFlags.HorizontalCenter);
         }
 
@@ -365,7 +365,7 @@ namespace OBShadow
                 int width = Ui.Measure(text, font) + Ui.S(12);
                 int height = Ui.S((int)chipFont + 8);
                 var chip = new Rectangle(box.Right - Ui.S(chipInset) - width, box.Bottom - Ui.S(chipInset) - height, width, height);
-                Ui.FillRound(graphics, Theme.Background, chip, Ui.S(5));
+                Ui.FillRound(graphics, Theme.Background, chip, Ui.S(Radius.SM));
                 Ui.DrawLine(graphics, text, font, chip, Theme.Text, TextFormatFlags.HorizontalCenter);
             }
         }

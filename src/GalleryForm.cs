@@ -361,20 +361,20 @@ namespace OBShadow
             bar.SetBounds(1, 1, width - 2, barHeight - 1);
             barLine.SetBounds(1, barHeight, width - 2, 1);
 
-            int square = Ui.S(44);
+            int square = Ui.S(Space.Control);
             int top = (bar.Height - square) / 2;
-            int x = Ui.S(16);
+            int x = Ui.S(Space.Edge);
             if (!ShowingSettings && openFolder != null)
             {
                 backButton.SetBounds(x, top, square, square);
-                x += square + Ui.S(14);
+                x += square + Ui.S(Space.MD);
             }
-            closeButton.SetBounds(bar.Width - square - Ui.S(12), top, square, square);
-            int right = closeButton.Left - Ui.S(12);
+            closeButton.SetBounds(bar.Width - square - Ui.S(Space.MD), top, square, square);
+            int right = closeButton.Left - Ui.S(Space.MD);
             if (!ShowingSettings && openFile == null)
             {
                 sort.Location = new Point(right - sort.Width, (bar.Height - sort.Height) / 2);
-                right = sort.Left - Ui.S(12);
+                right = sort.Left - Ui.S(Space.MD);
             }
             crumb.SetBounds(x, top, Math.Max(0, right - x), square);
 
@@ -408,26 +408,38 @@ namespace OBShadow
             StartPosition = FormStartPosition.Manual;
             KeyPreview = true;
             BackColor = Theme.Background;
-            ClientSize = new Size(Ui.S(NoticeWidth), Ui.S(244));
-
-            Controls.Add(NewLabel("Before you upload", 24, 22, Ui.Text(18, FontStyle.Bold), Theme.Text));
-            Controls.Add(NewLabel("\u2022  Anyone with the link can watch this video.", 24, 66, Ui.Text(14), Theme.Text));
-            Controls.Add(NewLabel("\u2022  kappa.lol stores your IP address and may review uploads.", 24, 92, Ui.Text(14), Theme.Text));
-            Controls.Add(NewLabel("\u2022  There's no stated expiry, so delete it when you're done.", 24, 118, Ui.Text(14), Theme.Text));
-            Controls.Add(NewLabel("\u2022  kappa.lol's terms say you must be 18 or over.", 24, 144, Ui.Text(14), Theme.Text));
-
-            var cancel = new ActionButton("Cancel")
+            // 24 in from every edge, 28 between bullets, 24 above the buttons
+            int edge = Space.PageEdge;
+            int y = edge;
+            Controls.Add(NewLabel("Before you upload", edge, y, Ui.Text(18, FontStyle.Bold), Theme.Text));
+            y += 44;
+            foreach (string line in new[]
             {
-                Location = new Point(Ui.S(NoticeWidth - 24 - 96 - 8 - 96), Ui.S(180)),
-                Size = new Size(Ui.S(96), Ui.S(44)),
-            };
-            cancel.Click += (_, __) => DialogResult = DialogResult.Cancel;
-            var upload = new ActionButton("Upload", null, true)
+                "Anyone with the link can watch this video.",
+                "kappa.lol stores your IP address and may review uploads.",
+                "There's no stated expiry, so delete it when you're done.",
+                "kappa.lol's terms say you must be 18 or over.",
+            })
             {
-                Location = new Point(Ui.S(NoticeWidth - 24 - 96), Ui.S(180)),
-                Size = new Size(Ui.S(96), Ui.S(44)),
+                Controls.Add(NewLabel("\u2022  " + line, edge, y, Ui.Text(14), Theme.Text));
+                y += 28;
+            }
+            y += Space.LG;
+
+            const int buttonWidth = 120;
+            var upload = new ActionButton("Upload", Icons.Upload, true)
+            {
+                Location = new Point(Ui.S(NoticeWidth - edge - buttonWidth), Ui.S(y)),
+                Size = new Size(Ui.S(buttonWidth), Ui.S(Space.Control)),
             };
             upload.Click += (_, __) => DialogResult = DialogResult.OK;
+            var cancel = new ActionButton("Cancel", Icons.Cancel)
+            {
+                Location = new Point(upload.Left - Ui.S(Space.SM + buttonWidth), Ui.S(y)),
+                Size = new Size(Ui.S(buttonWidth), Ui.S(Space.Control)),
+            };
+            cancel.Click += (_, __) => DialogResult = DialogResult.Cancel;
+            ClientSize = new Size(Ui.S(NoticeWidth), Ui.S(y + Space.Control + edge));
             Controls.Add(cancel);
             Controls.Add(upload);
 

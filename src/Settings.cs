@@ -54,6 +54,9 @@ namespace OBShadow
         public bool RunAsAdmin { get; set; } = false;
         public bool GameBarOff { get; set; } = true;
 
+        // once a day the tray asks github whether a newer release is out. it never installs on its own
+        public bool CheckUpdates { get; set; } = true;
+
         public bool ReplayEnabled { get; set; } = true;
         public bool KappaNoticeSeen { get; set; }
 
@@ -127,6 +130,7 @@ namespace OBShadow
             a.CopyLiveValues(b);
             a.StartAtLogin = b.StartAtLogin;
             a.GameBarOff = b.GameBarOff;
+            a.CheckUpdates = b.CheckUpdates;
             a.OverlayHotkey = b.OverlayHotkey;
             a.RecordHotkey = b.RecordHotkey;
             a.ScreenshotHotkey = b.ScreenshotHotkey;

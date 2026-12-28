@@ -13,10 +13,10 @@ namespace OBShadow
         private const int HeaderHeight = 56;
         private const int TabsTop = 60;
         private const int TabsHeight = 52;
-        private const int RowsTop = 121;
+        private const int RowsTop = 120;
         private const int RowHeight = 62;
-        private const int SaveBarHeight = 44;
-        private const int SaveBarGap = 10;
+        private const int SaveBarHeight = Space.Control;
+        private const int SaveBarGap = Space.SM;
         private const int MicHeight = 64;
         private const int MessageHeight = 72;
         private const int CornerPreference = 33;
@@ -37,7 +37,7 @@ namespace OBShadow
         private readonly SidebarRow shotRow = new SidebarRow("Screenshot") { Icon = Icons.Photo, Clickable = true, Trail = Icons.Camera };
         private readonly SidebarRow micRow = new SidebarRow("Microphone") { Icon = Icons.Mic };
         private readonly ToggleSwitch replaySwitch = new ToggleSwitch();
-        private readonly ActionButton saveButton = new ActionButton("Save clip", null, true);
+        private readonly ActionButton saveButton = new ActionButton("Save clip", Icons.Save, true);
         private readonly Label micValue = new Label { ForeColor = Theme.Text, BackColor = Theme.Background, TextAlign = ContentAlignment.MiddleCenter };
         private readonly Label messageLabel = new Label { ForeColor = Theme.Muted, BackColor = Theme.Background, TextAlign = ContentAlignment.BottomLeft };
 
@@ -85,7 +85,7 @@ namespace OBShadow
             BuildMic();
             Controls.Add(messageLabel);
             messageLabel.Font = Ui.Text(12.5F);
-            messageLabel.SetBounds(Ui.S(16), ClientSize.Height - Ui.S(MicHeight + MessageHeight) - 1, ClientSize.Width - Ui.S(32), Ui.S(MessageHeight - 8));
+            messageLabel.SetBounds(Ui.S(Space.Edge), ClientSize.Height - Ui.S(MicHeight + MessageHeight) - 1, ClientSize.Width - Ui.S(Space.Edge * 2), Ui.S(MessageHeight - Space.SM));
 
             micOn = saved.RecordMic;
             replaySwitch.Checked = saved.ReplayEnabled;
@@ -203,13 +203,14 @@ namespace OBShadow
                 ForeColor = Theme.Text,
                 BackColor = Theme.Panel,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Bounds = new Rectangle(Ui.S(14), 0, Ui.S(240), header.Height),
+                Bounds = new Rectangle(Ui.S(Space.Edge), 0, Ui.S(240), header.Height),
             });
 
-            int square = Ui.S(44);
+            // same square and edge as the gallery's close button, so the two line up
+            int square = Ui.S(Space.Control);
             int top = (header.Height - square) / 2;
-            var close = new IconButton(Icons.Close) { BackColor = Theme.Panel, IconSize = 12, Bounds = new Rectangle(header.Width - square - Ui.S(6), top, square, square) };
-            var gear = new IconButton(Icons.Gear) { BackColor = Theme.Panel, IconSize = 16, Bounds = new Rectangle(close.Left - square - Ui.S(2), top, square, square) };
+            var close = new IconButton(Icons.Close) { BackColor = Theme.Panel, IconSize = 12, Bounds = new Rectangle(header.Width - square - Ui.S(Space.MD), top, square, square) };
+            var gear = new IconButton(Icons.Gear) { BackColor = Theme.Panel, IconSize = 16, Bounds = new Rectangle(close.Left - square - Ui.S(Space.XS), top, square, square) };
             close.Click += (_, __) => CloseIfIdle();
             gear.Click += (_, __) => ToggleSettings();
             header.Controls.Add(gear);
@@ -239,12 +240,13 @@ namespace OBShadow
             y += Ui.S(RowHeight);
 
             replayRow.SetBounds(0, y, width, Ui.S(RowHeight));
-            replaySwitch.Location = new Point(width - Ui.S(16) - replaySwitch.Width, (replayRow.Height - replaySwitch.Height) / 2);
+            replaySwitch.Location = new Point(width - Ui.S(Space.Edge) - replaySwitch.Width, (replayRow.Height - replaySwitch.Height) / 2);
             replaySwitch.Toggled += (_, __) => ToggleReplay();
             replayRow.Controls.Add(replaySwitch);
             y += Ui.S(RowHeight);
 
-            saveButton.SetBounds(Ui.S(54), y, width - Ui.S(54 + 16), Ui.S(SaveBarHeight));
+            // lines up with the row titles above it
+            saveButton.SetBounds(Ui.S(SidebarRow.TextLeft), y, width - Ui.S(SidebarRow.TextLeft + Space.Edge), Ui.S(SaveBarHeight));
             saveButton.Click += (_, __) => SaveClip();
             y += Ui.S(SaveBarHeight + SaveBarGap);
 
@@ -264,9 +266,9 @@ namespace OBShadow
 
             int arrow = Ui.S(36);
             int value = Ui.S(34);
-            int height = Ui.S(44);
+            int height = Ui.S(Space.Control);
             int top = (micRow.Height - height) / 2;
-            var next = new IconButton(Icons.Right) { IconSize = 11, HoverColor = Theme.Panel, Bounds = new Rectangle(width - Ui.S(16) - arrow, top, arrow, height) };
+            var next = new IconButton(Icons.Right) { IconSize = 11, HoverColor = Theme.Panel, Bounds = new Rectangle(width - Ui.S(Space.Edge) - arrow, top, arrow, height) };
             micValue.Font = Ui.Text(14);
             micValue.SetBounds(next.Left - value, top, value, height);
             var previous = new IconButton(Icons.Left) { IconSize = 11, HoverColor = Theme.Panel, Bounds = new Rectangle(micValue.Left - arrow, top, arrow, height) };

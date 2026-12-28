@@ -9,18 +9,21 @@ namespace OBShadow
     // the settings tabs, opened from the gear
     public sealed class SettingsPanel : Panel
     {
-        public const int PageWidth = 540;
-        public const int PageHeight = 460;
+        // wide enough that six tabs fit an icon and a word each
+        public const int PageWidth = 588;
+        public const int PageHeight = 472;
 
-        private const int Inset = 24;
-        private const int TabTop = 12;
-        private const int TabHeight = 34;
-        private const int PanelTop = 56;
+        private const int Inset = Space.PageEdge;
+        private const int TabTop = Space.MD;
+        private const int TabHeight = 36;
+        private const int PanelTop = 64;
         private const int PanelHeight = 324;
+        private const int FooterGap = Space.LG;
         private const int LabelWidth = 170;
         private const int ControlLeft = 180;
-        private const int ControlWidth = 308;
+        private const int ControlWidth = PageWidth - Inset * 2 - ControlLeft;
         private const int RowHeight = 36;
+        private const int HelpGap = Space.MD;
         private const int TabCount = 6;
         private const int MeterMs = 33;
 
@@ -68,24 +71,28 @@ namespace OBShadow
             BackColor = Theme.Background;
             Font = Ui.Text(13);
 
-            AddTab("Clips", BuildClipsTab());
-            AddTab("Video", BuildVideoTab());
-            AddTab("Audio", BuildAudioTab());
+            AddTab("Clips", Icons.Film, BuildClipsTab());
+            AddTab("Video", Icons.Video, BuildVideoTab());
+            AddTab("Audio", Icons.Volume, BuildAudioTab());
             levelsPage = NewPage();
             levels = new Dictionary<string, int>(saved.Levels ?? new Dictionary<string, int>());
             BuildLevelsTab();
-            AddTab("Levels", levelsPage);
-            AddTab("Hotkeys", BuildHotkeysTab());
-            AddTab("Startup", BuildStartupTab());
+            AddTab("Levels", Icons.Levels, levelsPage);
+            AddTab("Hotkeys", Icons.Keyboard, BuildHotkeysTab());
+            AddTab("General", Icons.Gear, BuildGeneralTab());
             SelectTab(0);
 
-            messageLabel = NewLabel("", new Point(Ui.S(Inset), Ui.S(PanelTop + PanelHeight + 6)), new Size(Ui.S(360), Ui.S(44)), Theme.Muted, 12);
+            // the message and apply share one footer line, the message never runs under the button
+            const int applyWidth = 120;
+            int footerTop = PanelTop + PanelHeight + FooterGap;
+            messageLabel = NewLabel("", new Point(Ui.S(Inset), Ui.S(footerTop)), new Size(Ui.S(PageWidth - Inset * 2 - applyWidth - Space.LG), Ui.S(Space.Control)), Theme.Muted, 12);
+            messageLabel.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(messageLabel);
 
-            applyButton = new ActionButton("Apply", null, true)
+            applyButton = new ActionButton("Apply", Icons.Check, true)
             {
-                Location = new Point(Ui.S(PageWidth - Inset - 120), Ui.S(PanelTop + PanelHeight + 8)),
-                Size = new Size(Ui.S(120), Ui.S(40)),
+                Location = new Point(Ui.S(PageWidth - Inset - applyWidth), Ui.S(footerTop)),
+                Size = new Size(Ui.S(applyWidth), Ui.S(Space.Control)),
             };
             applyButton.Click += (_, __) => ApplyChanges();
             Controls.Add(applyButton);
@@ -116,10 +123,8 @@ namespace OBShadow
                 levelRows.Add(new LevelRow { Slider = slider, Meter = new LevelMeter(channel.DeviceId) });
             }
 
-            y += Ui.S(8);
-            levelsPage.Controls.Add(NewLabel(
-                "Turns each channel up or down in clips and recordings, right away, even mid-recording. The bars show how loud each one is after the change. Double-click a slider to reset it.",
-                new Point(0, y), new Size(Ui.S(PageWidth - Inset * 2), Ui.S(60)), Theme.Muted, 11.75F));
+            y += Ui.S(Space.SM);
+            AddNote(levelsPage, y, "Turns each channel up or down in clips and recordings, right away, even mid-recording. The bars show how loud each one is after the change. Double-click a slider to reset it.");
         }
 
         private void ClearLevelRows()
@@ -181,6 +186,7 @@ namespace OBShadow
             if (disposing)
             {
                 meterTimer?.Dispose();
+                owner.UpdateFound -= ShowUpdateButton;
                 foreach (LevelRow row in levelRows)
                 {
                     row.Meter.Dispose();
@@ -227,9 +233,7 @@ namespace OBShadow
                 UpdateCaptureHelp();
             }));
 
-            captureHelp = NewLabel("", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F);
-            panel.Controls.Add(captureHelp);
-            y += Ui.S(54);
+            captureHelp = AddHelp(panel, ref y, GameHelp, DesktopHelp);
 
             List<DisplayInfo> displays = SystemInfo.AllDisplays();
             DisplayInfo primary = displays.FirstOrDefault(d => d.IsPrimary);
@@ -284,7 +288,7 @@ namespace OBShadow
             AddRow(panel, ref y, "Encoder", NewCombo(codecs.ToArray(), draft.Codec, value => draft.Codec = (string)value));
 
             AddToggleRow(panel, ref y, "Stretch 4:3 games", draft.StretchGame, value => draft.StretchGame = value);
-            panel.Controls.Add(NewLabel("Fills the frame, like stretched res. Off adds bars.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F));
+            AddHelp(panel, ref y, "Fills the frame, like stretched res. Off adds bars.");
 
             UpdateCaptureHelp();
             return panel;
@@ -313,8 +317,7 @@ namespace OBShadow
             AddRow(panel, ref y, "Game and desktop audio", desktopCombo);
 
             AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
-            panel.Controls.Add(NewLabel("Keeps a mix plus separate tracks for editing. Windows players and the preview may play only the mic track, so leave this off unless you edit.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(52)), Theme.Muted, 11.75F));
-            y += Ui.S(54);
+            AddHelp(panel, ref y, "Keeps a mix plus separate tracks for editing. Windows players and the preview may play only the mic track, so leave this off unless you edit.");
 
             // only shown with a goxlr plugged in, or if it was turned on before and the goxlr is unplugged right now
             if (draft.GoXlrTracks || GoXlr.Find() != null)
@@ -324,7 +327,7 @@ namespace OBShadow
                     draft.GoXlrTracks = value;
                     UpdateGoXlr();
                 });
-                panel.Controls.Add(NewLabel("Records every GoXLR channel and your mic (Chat Mic on Windows default), not just the default output.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(56)), Theme.Muted, 11.75F));
+                AddHelp(panel, ref y, "Records every GoXLR channel and your mic (Chat Mic on Windows default), not just the default output.");
             }
             UpdateGoXlr();
             return panel;
@@ -346,37 +349,134 @@ namespace OBShadow
             AddHotkeyRow(panel, ref y, "Screenshot", draft.ScreenshotHotkey, true, true, value => draft.ScreenshotHotkey = value);
             AddHotkeyRow(panel, ref y, "Instant Replay on/off", draft.ReplayHotkey, true, true, value => draft.ReplayHotkey = value);
             AddHotkeyRow(panel, ref y, "Microphone on/off", draft.MicHotkey, true, true, value => draft.MicHotkey = value);
-            panel.Controls.Add(NewLabel("While OBShadow runs, these combos belong to it, so a game that also uses one won't see the key. Press Delete in a box to turn one off.", new Point(0, y + Ui.S(8)), new Size(Ui.S(488), Ui.S(44)), Theme.Muted, 11.75F));
+            AddNote(panel, y + Ui.S(Space.SM), "While OBShadow runs, these combos belong to it, so a game that also uses one won't see the key. Press Delete in a box to turn one off.");
             return panel;
         }
 
-        private Panel BuildStartupTab()
+        private Panel BuildGeneralTab()
         {
             Panel panel = NewPage();
             int y = 0;
 
             AddToggleRow(panel, ref y, "Start at login", draft.StartAtLogin, value => draft.StartAtLogin = value);
             AddToggleRow(panel, ref y, "Run OBS as admin", draft.RunAsAdmin, value => draft.RunAsAdmin = value);
-            panel.Controls.Add(NewLabel("Lets OBS capture games running as admin and gives it more GPU priority. Changing this asks for admin approval.", new Point(Ui.S(ControlLeft), y), new Size(Ui.S(ControlWidth), Ui.S(56)), Theme.Muted, 11.75F));
-            y += Ui.S(58);
+            AddHelp(panel, ref y, "Lets OBS capture games running as admin and gives it more GPU priority. Changing this asks for admin approval.");
             AddToggleRow(panel, ref y, "Turn off Game Bar capture", draft.GameBarOff, value => draft.GameBarOff = value);
+            AddToggleRow(panel, ref y, "Check for updates", draft.CheckUpdates, value => draft.CheckUpdates = value);
+            AddHelp(panel, ref y, "Once a day, asks GitHub if there's a newer version. Nothing installs until you click Update.");
+
+            panel.Controls.Add(NewLabel("Version " + Updater.CurrentVersion.ToString(3), new Point(0, y + Ui.S(10)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
+            updateButton = new ActionButton("Check now", Icons.Retry)
+            {
+                Location = new Point(Ui.S(ControlLeft), y),
+                Size = new Size(Ui.S(ControlWidth), Ui.S(Space.Control)),
+            };
+            updateButton.Click += (_, __) => OnUpdateClick();
+            panel.Controls.Add(updateButton);
+            owner.UpdateFound += ShowUpdateButton;
+            ShowUpdateButton();
             return panel;
+        }
+
+        private ActionButton updateButton;
+        private bool updating;
+
+        // one button that says what happens next: check, or install what the check found
+        private void ShowUpdateButton()
+        {
+            if (IsDisposed || updateButton == null || updating)
+            {
+                return;
+            }
+            UpdateInfo update = owner.AvailableUpdate;
+            updateButton.Label = update == null ? "Check now" : "Update to " + update.Version.ToString(3);
+            updateButton.SetIcon(update == null ? Icons.Retry : Icons.Upload);
+            updateButton.Primary = update != null;
+            updateButton.Invalidate();
+        }
+
+        private async void OnUpdateClick()
+        {
+            if (updating || busy)
+            {
+                return;
+            }
+            updating = true;
+            updateButton.Enabled = false;
+            string failure;
+            if (owner.AvailableUpdate == null)
+            {
+                ShowMessage("Checking GitHub...");
+                failure = await owner.CheckForUpdate();
+                if (!IsDisposed && failure == null)
+                {
+                    ShowMessage(owner.AvailableUpdate == null
+                        ? "You're on the newest version."
+                        : "Version " + owner.AvailableUpdate.Version.ToString(3) + " is out. Click Update to install it.");
+                }
+            }
+            else
+            {
+                ShowMessage("Updating. Recording restarts for a minute...");
+                failure = await owner.InstallUpdate(line =>
+                {
+                    if (!IsDisposed)
+                    {
+                        ShowMessage(line);
+                    }
+                });
+            }
+            if (IsDisposed)
+            {
+                return;
+            }
+            if (failure != null)
+            {
+                ShowMessage(failure);
+            }
+            updating = false;
+            updateButton.Enabled = true;
+            ShowUpdateButton();
         }
 
         private void UpdateCaptureHelp()
         {
             bool desktop = draft.Capture == Settings.CaptureDesktop;
-            captureHelp.Text = desktop
-                ? "Records the whole monitor without touching the game. Notifications and other windows show up in clips."
-                : "Clean footage of just the game. It hooks into fullscreen games, so some anti-cheats may block it or object.";
+            captureHelp.Text = desktop ? DesktopHelp : GameHelp;
             monitorCombo.Enabled = desktop;
         }
 
-        private void AddTab(string title, Panel page)
+        private const string GameHelp = "Clean footage of just the game. It hooks into fullscreen games, so some anti-cheats may block it or object.";
+        private const string DesktopHelp = "Records the whole monitor without touching the game. Notifications and other windows show up in clips.";
+
+        // grey text under a row, sized to its words so the next row always starts the same distance below
+        private Label AddHelp(Panel panel, ref int y, params string[] texts)
+        {
+            Font font = Ui.Text(HelpSize);
+            int width = Ui.S(ControlWidth);
+            int height = texts.Max(text => TextRenderer.MeasureText(text, font, new Size(width, 0), TextFormatFlags.WordBreak).Height) + 2;
+            Label label = NewLabel(texts[0], new Point(Ui.S(ControlLeft), y), new Size(width, height), Theme.Muted, HelpSize);
+            panel.Controls.Add(label);
+            y += height + Ui.S(HelpGap);
+            return label;
+        }
+
+        // grey text for the whole page, full width under the last row
+        private void AddNote(Panel panel, int y, string text)
+        {
+            Font font = Ui.Text(HelpSize);
+            int width = panel.Width;
+            int height = TextRenderer.MeasureText(text, font, new Size(width, 0), TextFormatFlags.WordBreak).Height + 2;
+            panel.Controls.Add(NewLabel(text, new Point(0, y), new Size(width, height), Theme.Muted, HelpSize));
+        }
+
+        private const float HelpSize = 11.75F;
+
+        private void AddTab(string title, string icon, Panel page)
         {
             int index = tabs.Count;
             int width = Ui.S(PageWidth - Inset * 2) / TabCount;
-            var tab = new LibraryTab(title)
+            var tab = new LibraryTab(title, icon)
             {
                 Location = new Point(Ui.S(Inset) + index * width, Ui.S(TabTop)),
                 Size = new Size(width, Ui.S(TabHeight)),
@@ -419,7 +519,7 @@ namespace OBShadow
         private ToggleSwitch AddToggleRow(Panel panel, ref int y, string label, bool value, Action<bool> changed)
         {
             panel.Controls.Add(NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
-            var toggle = new ToggleSwitch { Location = new Point(Ui.S(ControlLeft), y + Ui.S(5)), Checked = value };
+            var toggle = new ToggleSwitch { Location = new Point(Ui.S(ControlLeft), y + Ui.S(6)), Checked = value };
             toggle.Toggled += (_, __) =>
             {
                 changed(toggle.Checked);
@@ -441,14 +541,17 @@ namespace OBShadow
                 Font = Ui.Text(13),
                 Text = current,
             };
-            var browse = new ActionButton("...")
+            const int browseWidth = 40;
+            int top = y;
+            AddRow(panel, ref y, label, folder, ControlWidth - browseWidth - Space.SM);
+            // the same height as the box beside it, so the pair reads as one control
+            var browse = new IconButton(Icons.Folder)
             {
-                Location = new Point(Ui.S(ControlLeft + ControlWidth - 40), y + Ui.S(4)),
-                Size = new Size(Ui.S(40), Ui.S(26)),
+                Boxed = true,
+                Bounds = new Rectangle(Ui.S(ControlLeft + ControlWidth - browseWidth), top + Ui.S(4), Ui.S(browseWidth), folder.Height),
             };
             browse.Click += (_, __) => PickFolder(folder, question, changed);
             panel.Controls.Add(browse);
-            AddRow(panel, ref y, label, folder, ControlWidth - 48);
         }
 
         private void AddHotkeyRow(Panel panel, ref int y, string label, string current, bool clearable, bool mustBeFree, Action<string> changed)

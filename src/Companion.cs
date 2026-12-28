@@ -26,6 +26,8 @@ namespace OBShadow
         private const int WmHotkey = 0x0312;
         private const int QuitWaitMs = 5000;
         private const int SaveDelayMs = 300;
+        private const int FirstUpdateCheckSeconds = 60;
+        private static readonly TimeSpan UpdateCheckEvery = TimeSpan.FromHours(24);
 
         private readonly Context ctx;
         private readonly NotifyIcon tray;
@@ -41,6 +43,13 @@ namespace OBShadow
         private Settings draft;
         private int checkedReplayObsId;
         private int checkedMicObsId;
+        private DateTime nextUpdateCheck = DateTime.UtcNow.AddSeconds(FirstUpdateCheckSeconds);
+        private bool checkingUpdate;
+        private ToolStripMenuItem updateItem;
+
+        // set once a check finds a newer release, the settings page and tray menu both read it
+        public UpdateInfo AvailableUpdate { get; private set; }
+        public event Action UpdateFound;
 
         public Uploader Uploads { get; }
 
@@ -65,6 +74,8 @@ namespace OBShadow
             // the menu above is the first real control, so the ui context exists from here on
             Uploads = new Uploader(ctx);
             Uploads.Changed += OnUploadChanged;
+
+            Updater.CleanUp(ctx);
 
             timer = new System.Windows.Forms.Timer { Interval = 1000 };
             timer.Tick += (_, __) => Tick();
@@ -263,14 +274,78 @@ namespace OBShadow
 
         private ContextMenuStrip BuildMenu()
         {
+            // same glyphs as the overlay, so each action looks the same wherever it shows up
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Open overlay", null, (_, __) => ToggleOverlay());
-            menu.Items.Add("Save clip", null, (_, __) => SaveClip());
-            menu.Items.Add("Open clips", null, (_, __) => OpenClips());
+            int size = (int)Math.Round(16 * menu.DeviceDpi / 96F);
+            menu.ImageScalingSize = new Size(size, size);
+            Color ink = SystemColors.MenuText;
+            menu.Items.Add("Open overlay", Ui.IconImage(Icons.Overlay, size, ink), (_, __) => ToggleOverlay());
+            menu.Items.Add("Save clip", Ui.IconImage(Icons.Save, size, ink), (_, __) => SaveClip());
+            menu.Items.Add("Open clips", Ui.IconImage(Icons.Folder, size, ink), (_, __) => OpenClips());
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Set up or remove...", null, (_, __) => OpenSetupWindow());
-            menu.Items.Add("Quit", null, (_, __) => QuitAll());
+            updateItem = new ToolStripMenuItem("Update", Ui.IconImage(Icons.Upload, size, ink), (_, __) => InstallUpdateFromMenu()) { Visible = false };
+            menu.Items.Add(updateItem);
+            menu.Items.Add("Set up or remove...", Ui.IconImage(Icons.Setup, size, ink), (_, __) => OpenSetupWindow());
+            menu.Items.Add("Quit", Ui.IconImage(Icons.Power, size, ink), (_, __) => QuitAll());
             return menu;
+        }
+
+        // null when it's already the newest, otherwise a message safe to show
+        public async Task<string> CheckForUpdate()
+        {
+            if (checkingUpdate)
+            {
+                return null;
+            }
+            checkingUpdate = true;
+            UpdateInfo found = null;
+            string failure = await Ui.RunSafely(ctx, () => found = Updater.Check());
+            checkingUpdate = false;
+            nextUpdateCheck = DateTime.UtcNow + UpdateCheckEvery;
+            if (failure == null && found != null)
+            {
+                bool isNew = AvailableUpdate == null || AvailableUpdate.Version != found.Version;
+                AvailableUpdate = found;
+                updateItem.Text = "Update to " + found.Version.ToString(3);
+                updateItem.Visible = true;
+                UpdateFound?.Invoke();
+                if (isNew && overlay == null)
+                {
+                    tray.ShowBalloonTip(5000, Context.AppName, $"Version {found.Version.ToString(3)} is out. Right-click this icon and pick Update, or update from Settings.", ToolTipIcon.Info);
+                }
+            }
+            return failure;
+        }
+
+        // the new version's setup window takes over from here, so this tray app gets out of its way
+        public async Task<string> InstallUpdate(Action<string> progress)
+        {
+            UpdateInfo update = AvailableUpdate;
+            if (update == null)
+            {
+                return "There's no update to install.";
+            }
+            if (ObsControl.ReadStatus(ctx).Recording)
+            {
+                return "Stop recording first, updating restarts OBS.";
+            }
+            SynchronizationContext ui = SynchronizationContext.Current;
+            string failure = await Ui.RunSafely(ctx, () => Updater.Install(ctx, update, line => ui.Post(_ => progress(line), null)));
+            if (failure == null)
+            {
+                overlay?.Close();
+                ExitThread();
+            }
+            return failure;
+        }
+
+        private async void InstallUpdateFromMenu()
+        {
+            string failure = await InstallUpdate(_ => { });
+            if (failure != null)
+            {
+                tray.ShowBalloonTip(5000, Context.AppName, failure, ToolTipIcon.Warning);
+            }
         }
 
         private void OpenSetupWindow()
@@ -428,6 +503,15 @@ namespace OBShadow
 
             EnforceReplayOff(status);
             EnforceMic(status);
+
+            if (DateTime.UtcNow >= nextUpdateCheck && !checkingUpdate)
+            {
+                nextUpdateCheck = DateTime.UtcNow + UpdateCheckEvery;
+                if (Settings.Load(ctx).CheckUpdates)
+                {
+                    _ = CheckForUpdate();
+                }
+            }
         }
 
         // obs always starts its buffer at login, so i turn it back off if the user left it off

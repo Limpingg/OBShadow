@@ -6,6 +6,8 @@ using System.Windows.Forms;
 
 namespace OBShadow
 {
+    // surfaces go Background, Bar, Panel, Hover from darkest up. hovering lifts a thing one step,
+    // and every 1px line, outline and divider is Border
     public static class Theme
     {
         public static readonly Color Background = Color.FromArgb(24, 24, 27);
@@ -392,7 +394,7 @@ namespace OBShadow
             using (var border = new Pen(Theme.Border))
             using (var inner = new Pen(Theme.Panel))
             using (var fill = new SolidBrush(Theme.Panel))
-            using (var arrow = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.5F))
+            using (var arrow = new Pen(Enabled ? Theme.Text : Theme.Muted, 1.5F * Ui.Scale))
             {
                 int width = SystemInformation.VerticalScrollBarWidth + 2;
                 Rectangle box = ClientRectangle;
@@ -405,9 +407,9 @@ namespace OBShadow
                 int centerY = box.Height / 2;
                 graphics.DrawLines(arrow, new[]
                 {
-                    new Point(centerX - 4, centerY - 2),
-                    new Point(centerX, centerY + 2),
-                    new Point(centerX + 4, centerY - 2),
+                    new Point(centerX - Ui.S(4), centerY - Ui.S(2)),
+                    new Point(centerX, centerY + Ui.S(2)),
+                    new Point(centerX + Ui.S(4), centerY - Ui.S(2)),
                 });
             }
         }
@@ -516,7 +518,7 @@ namespace OBShadow
 
         public float IconSize { get; set; } = 14;
         public Color IconColor { get; set; } = Theme.Text;
-        public Color HoverColor { get; set; } = Theme.Border;
+        public Color HoverColor { get; set; } = Theme.Hover;
         public bool Boxed { get; set; }
 
         public IconButton(string icon)
@@ -532,12 +534,12 @@ namespace OBShadow
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
             if (Boxed)
             {
-                Ui.FillRound(graphics, Hovered ? Theme.Hover : Theme.Panel, box, Ui.S(8));
-                Ui.DrawRound(graphics, Theme.Border, box, Ui.S(8));
+                Ui.FillRound(graphics, Hovered ? Theme.Hover : Theme.Panel, box, Ui.S(Radius.MD));
+                Ui.DrawRound(graphics, Theme.Border, box, Ui.S(Radius.MD));
             }
             else if (Hovered && Enabled)
             {
-                Ui.FillRound(graphics, HoverColor, box, Ui.S(8));
+                Ui.FillRound(graphics, HoverColor, box, Ui.S(Radius.MD));
             }
             Ui.DrawIcon(graphics, icon, ClientRectangle, Enabled ? IconColor : Theme.Border, IconSize);
         }
@@ -590,20 +592,20 @@ namespace OBShadow
 
             if (Primary && Enabled)
             {
-                Ui.FillRound(graphics, Hovered ? Theme.AccentHover : Theme.Accent, box, Ui.S(8));
+                Ui.FillRound(graphics, Hovered ? Theme.AccentHover : Theme.Accent, box, Ui.S(Radius.MD));
             }
             else
             {
-                Ui.FillRound(graphics, Hovered && Enabled ? Theme.Hover : Theme.Panel, box, Ui.S(8));
-                Ui.DrawRound(graphics, Theme.Border, box, Ui.S(8));
+                Ui.FillRound(graphics, Hovered && Enabled ? Theme.Hover : Theme.Panel, box, Ui.S(Radius.MD));
+                Ui.DrawRound(graphics, Theme.Border, box, Ui.S(Radius.MD));
             }
 
-            int iconWidth = icon == null ? 0 : Ui.S(26);
+            int iconWidth = icon == null ? 0 : Ui.S(18 + Space.SM);
             int textWidth = Ui.Measure(label, font);
 
             if (Primary)
             {
-                int hintWidth = string.IsNullOrEmpty(hint) ? 0 : Ui.S(8) + Ui.Measure(hint, small);
+                int hintWidth = string.IsNullOrEmpty(hint) ? 0 : Ui.S(Space.SM) + Ui.Measure(hint, small);
                 int x = (Width - iconWidth - textWidth - hintWidth) / 2;
                 if (icon != null)
                 {
@@ -613,7 +615,7 @@ namespace OBShadow
                 Ui.DrawLine(graphics, label, font, new Rectangle(x, 0, textWidth + 2, Height), textColor);
                 if (hintWidth > 0)
                 {
-                    Ui.DrawLine(graphics, hint, small, new Rectangle(x + textWidth + Ui.S(8), 0, hintWidth, Height), textColor);
+                    Ui.DrawLine(graphics, hint, small, new Rectangle(x + textWidth + Ui.S(Space.SM), 0, hintWidth, Height), textColor);
                 }
                 return;
             }
@@ -624,7 +626,7 @@ namespace OBShadow
                 return;
             }
 
-            int left = Ui.S(14);
+            int left = Ui.S(Space.LG);
             if (icon != null)
             {
                 Ui.DrawIcon(graphics, icon, new Rectangle(left, 0, Ui.S(18), Height), textColor, 14);
@@ -633,7 +635,7 @@ namespace OBShadow
             Ui.DrawLine(graphics, label, font, new Rectangle(left, 0, textWidth + 2, Height), textColor);
             if (!string.IsNullOrEmpty(hint))
             {
-                Ui.DrawLine(graphics, hint, small, new Rectangle(0, 0, Width - Ui.S(14), Height), Theme.Muted, TextFormatFlags.Right);
+                Ui.DrawLine(graphics, hint, small, new Rectangle(0, 0, Width - Ui.S(Space.LG), Height), Theme.Muted, TextFormatFlags.Right);
             }
         }
     }
@@ -664,7 +666,7 @@ namespace OBShadow
             Color color = selected || Hovered ? Theme.Text : Theme.Muted;
             Font font = Ui.Strong(15);
             int textWidth = Ui.Measure(label, font);
-            int iconWidth = icon == null ? 0 : Ui.S(26);
+            int iconWidth = icon == null ? 0 : Ui.S(18 + Space.SM);
             int x = (Width - iconWidth - textWidth) / 2;
             if (icon != null)
             {
@@ -684,6 +686,9 @@ namespace OBShadow
     // one flat line in the sidebar, icon then title and hotkey, with something on the right
     public sealed class SidebarRow : PaintedControl
     {
+        // 16 edge, 24 icon, 14 gap. anything that lines up with row titles uses this
+        public const int TextLeft = 54;
+
         private string title;
         private string subtitle;
         private string trail;
@@ -720,7 +725,7 @@ namespace OBShadow
         {
             Graphics graphics = e.Graphics;
             graphics.Clear(Clickable && Hovered ? Theme.Panel : BackColor);
-            var iconBox = new Rectangle(Ui.S(16), 0, Ui.S(24), Height);
+            var iconBox = new Rectangle(Ui.S(Space.Edge), 0, Ui.S(24), Height);
             if (IconPainter != null)
             {
                 IconPainter(graphics, iconBox);
@@ -730,15 +735,15 @@ namespace OBShadow
                 Ui.DrawIcon(graphics, Icon, iconBox, Theme.Text, 18);
             }
 
-            int left = Ui.S(54);
+            int left = Ui.S(TextLeft);
             int width = Width - left - Ui.S(60);
             int middle = Height / 2;
             Ui.DrawLine(graphics, title, Ui.Strong(16), new Rectangle(left, middle - Ui.S(22), width, Ui.S(23)), Theme.Text);
-            Ui.DrawLine(graphics, subtitle ?? "", Ui.Text(13), new Rectangle(left, middle + Ui.S(1), Width - left - Ui.S(16), Ui.S(19)), Theme.Muted);
+            Ui.DrawLine(graphics, subtitle ?? "", Ui.Text(13), new Rectangle(left, middle + Ui.S(1), Width - left - Ui.S(Space.Edge), Ui.S(19)), Theme.Muted);
 
             if (trail != null)
             {
-                Ui.DrawIcon(graphics, trail, new Rectangle(Width - Ui.S(38), 0, Ui.S(22), Height), trailColor, 15);
+                Ui.DrawIcon(graphics, trail, new Rectangle(Width - Ui.S(Space.Edge + 22), 0, Ui.S(22), Height), trailColor, 15);
             }
         }
 
@@ -775,22 +780,30 @@ namespace OBShadow
         {
             this.options = options;
             Cursor = Cursors.Hand;
-            int width = Ui.S(8);
+            // the same 4px inset on every side and between segments
+            int width = Ui.S(Inset);
             foreach (string option in options)
             {
-                width += Ui.Measure(option, Ui.Text(13)) + Ui.S(24) + Ui.S(2);
+                width += SegmentWidth(option) + Ui.S(Inset);
             }
-            Size = new Size(width, Ui.S(46));
+            Size = new Size(width, Ui.S(Space.Control));
+        }
+
+        private const int Inset = Space.XS;
+
+        private static int SegmentWidth(string option)
+        {
+            return Ui.Measure(option, Ui.Text(13)) + Ui.S(Space.XL);
         }
 
         private Rectangle Segment(int index)
         {
-            int x = Ui.S(4);
+            int x = Ui.S(Inset);
             for (int i = 0; i < index; i++)
             {
-                x += Ui.Measure(options[i], Ui.Text(13)) + Ui.S(26);
+                x += SegmentWidth(options[i]) + Ui.S(Inset);
             }
-            return new Rectangle(x, Ui.S(4), Ui.Measure(options[index], Ui.Text(13)) + Ui.S(24), Height - Ui.S(8) - 1);
+            return new Rectangle(x, Ui.S(Inset), SegmentWidth(options[index]), Height - Ui.S(Inset) * 2 - 1);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -798,14 +811,15 @@ namespace OBShadow
             Graphics graphics = e.Graphics;
             graphics.Clear(BackColor);
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
-            Ui.FillRound(graphics, Theme.Background, box, Ui.S(9));
-            Ui.DrawRound(graphics, Theme.Border, box, Ui.S(9));
+            // outer corner is the inner one plus the inset, so the gap reads even
+            Ui.FillRound(graphics, Theme.Background, box, Ui.S(Radius.SM + Inset));
+            Ui.DrawRound(graphics, Theme.Border, box, Ui.S(Radius.SM + Inset));
             for (int i = 0; i < options.Length; i++)
             {
                 Rectangle segment = Segment(i);
                 if (i == selected)
                 {
-                    Ui.FillRound(graphics, Theme.Border, segment, Ui.S(6));
+                    Ui.FillRound(graphics, Theme.Border, segment, Ui.S(Radius.SM));
                 }
                 Color color = i == selected || i == hover ? Theme.Text : Theme.Muted;
                 Ui.DrawLine(graphics, options[i], Ui.Text(13), segment, color, TextFormatFlags.HorizontalCenter);

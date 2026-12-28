@@ -16,9 +16,9 @@ namespace OBShadow
         private const int SideWidth = 280;
         private const int SideGap = 24;
         private const int RowGap = 12;
-        private const int ControlHeight = 44;
+        private const int ControlHeight = Space.Control;
         private const int StripCount = 5;
-        private const int StripGap = 10;
+        private const int StripGap = Space.SM;
         private const int ConfirmMs = 2500;
         private const string FileHint = "the video file";
         private const string HostLine = "Hosted by kappa.lol. There's no stated expiry, so delete it when you're done.";
@@ -62,7 +62,7 @@ namespace OBShadow
         };
         private readonly ActionButton uploadButton = new ActionButton(UploadLabel, Icons.Upload, true);
         private readonly ActionButton deleteButton = new ActionButton(DeleteLabel, Icons.Delete);
-        private readonly ActionButton cancelButton = new ActionButton("Cancel");
+        private readonly ActionButton cancelButton = new ActionButton("Cancel upload", Icons.Cancel);
         private readonly Label uploadFine = NewLabel(12.5F, Theme.Muted);
 
         private readonly Timer tick = new Timer { Interval = 200 };
@@ -254,26 +254,28 @@ namespace OBShadow
         {
             int width = side.Width;
             int y = 0;
+            // 4px steps: tight inside a group, 16 between groups
             nameLabel.SetBounds(0, y, width, Ui.S(28));
-            y += Ui.S(30);
+            y += Ui.S(28 + Space.XS);
             int fileHeight = TextRenderer.MeasureText(fileLabel.Text, fileLabel.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
             fileLabel.SetBounds(0, y, width, fileHeight + 2);
-            y += fileHeight + Ui.S(14);
+            y += fileHeight + Ui.S(Space.LG);
 
             for (int i = 0; i < keys.Count; i++)
             {
                 keys[i].SetBounds(0, y, Ui.S(90), Ui.S(20));
                 values[i].SetBounds(Ui.S(90), y, width - Ui.S(90), Ui.S(20));
-                y += Ui.S(25);
+                y += Ui.S(24);
             }
-            y += Ui.S(8);
+            y += Ui.S(Space.MD);
 
-            folderButton.SetBounds(0, y, width, Ui.S(44));
-            y += Ui.S(52);
-            copyButton.SetBounds(0, y, width, Ui.S(44));
-            y += Ui.S(60);
+            int button = Ui.S(Space.Control);
+            folderButton.SetBounds(0, y, width, button);
+            y += button + Ui.S(Space.SM);
+            copyButton.SetBounds(0, y, width, button);
+            y += button + Ui.S(Space.LG);
             rule.SetBounds(0, y, width, 1);
-            y += Ui.S(14);
+            y += Ui.S(Space.LG);
 
             // visible reads false while the page is hidden, so this goes off the state instead
             bool uploading = shownState == UploadState.Uploading;
@@ -287,35 +289,35 @@ namespace OBShadow
             if (uploading)
             {
                 uploadBar.SetBounds(0, y, width, Ui.S(12));
-                y += Ui.S(18);
+                y += Ui.S(12 + Space.SM);
                 uploadDetail.SetBounds(0, y, width, Ui.S(20));
                 y += Ui.S(24);
             }
             if (hasLink)
             {
                 linkBox.SetBounds(0, y, width, Ui.S(30));
-                y += linkBox.Height + Ui.S(8);
+                y += linkBox.Height + Ui.S(Space.SM);
             }
             if (showError)
             {
                 int height = TextRenderer.MeasureText(uploadError.Text, uploadError.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
                 uploadError.SetBounds(0, y, width, height + 2);
-                y += height + Ui.S(8);
+                y += height + Ui.S(Space.SM);
             }
+            // every button here is the same height, so none of them looks less clickable
             if (uploading)
             {
-                cancelButton.SetBounds(0, y, width, Ui.S(36));
-                y += Ui.S(44);
+                cancelButton.SetBounds(0, y, width, button);
             }
             else
             {
-                uploadButton.SetBounds(0, y, width, Ui.S(44));
-                y += Ui.S(52);
+                uploadButton.SetBounds(0, y, width, button);
             }
+            y += button + Ui.S(Space.SM);
             if (showDelete)
             {
-                deleteButton.SetBounds(0, y, width, Ui.S(36));
-                y += Ui.S(44);
+                deleteButton.SetBounds(0, y, width, button);
+                y += button + Ui.S(Space.SM);
             }
             int fineHeight = TextRenderer.MeasureText(uploadFine.Text, uploadFine.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height;
             uploadFine.SetBounds(0, y, width, fineHeight + 2);
@@ -564,7 +566,7 @@ namespace OBShadow
                 LibraryFile file = files[first + i];
                 bool selected = current != null && file.Path == current.Path;
                 Color border = selected || i == hover ? Theme.Accent : Theme.Border;
-                VideoThumb.Draw(graphics, Slot(i), cache.Get(file.Path), border, selected ? Ui.S(2) : 1F, 8, 5, 11);
+                VideoThumb.Draw(graphics, Slot(i), cache.Get(file.Path), border, selected ? Ui.S(2) : 1F, Radius.MD, Space.XS, 11);
             }
         }
 

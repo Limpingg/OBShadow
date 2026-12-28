@@ -258,6 +258,7 @@ namespace OBShadow
             }
             WindowsTweaks.SetTrayAtLogin(ctx.InstalledExe, settings.StartAtLogin);
             WindowsTweaks.CreateStartMenuShortcut(ctx.InstalledExe);
+            Installer.UpdateListedVersion();
         }
 
         // a running exe can't delete itself so cmd does it a moment after i exit
