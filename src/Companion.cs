@@ -202,6 +202,10 @@ namespace OBShadow
                 {
                     overlay.ShowAgain();
                 }
+                else if (!overlay.InFront)
+                {
+                    overlay.BringBack();
+                }
                 else
                 {
                     overlay.CloseIfIdle();

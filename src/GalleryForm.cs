@@ -86,6 +86,7 @@ namespace OBShadow
 
             KeyDown += OnKey;
             Deactivate += (_, __) => dock.CheckFocusSoon();
+            Activated += (_, __) => dock.OnGalleryActivated();
         }
 
         public void ShowLibrary(LibraryKind kind)

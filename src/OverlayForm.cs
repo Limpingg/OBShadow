@@ -65,6 +65,7 @@ namespace OBShadow
             if (!Busy && HiddenForGame && !IsDisposed)
             {
                 // the work finished while you were back in the game, so the overlay goes away for good
+                restoreFocus = false;
                 Close();
             }
         }
@@ -82,7 +83,58 @@ namespace OBShadow
             {
                 gallery?.Show();
             }
-            Activate();
+            BringBack();
+        }
+
+        // true while you're using it, false once you've clicked into another app
+        public bool InFront => ActiveForm != null;
+
+        public void OnGalleryActivated()
+        {
+            SetOnTop(true);
+        }
+
+        // the hotkey with the overlay behind another app brings it forward instead of closing it
+        public void BringBack()
+        {
+            SetOnTop(true);
+            if (gallery != null && gallery.Visible)
+            {
+                gallery.Activate();
+            }
+            else
+            {
+                Activate();
+            }
+        }
+
+        // on top only while you're in it; behind your other apps once you click away
+        private void SetOnTop(bool onTop)
+        {
+            if (TopMost != onTop)
+            {
+                TopMost = onTop;
+            }
+            if (gallery != null && !gallery.IsDisposed && gallery.TopMost != onTop)
+            {
+                gallery.TopMost = onTop;
+            }
+        }
+
+        // you went back into a game: nothing of OBShadow stays over it
+        private void LeaveForGame()
+        {
+            // you're already in the game, so closing must not hand focus to whatever was open before
+            restoreFocus = false;
+            if (Busy)
+            {
+                // a topmost window left over a fullscreen game can cost it frames, so it gets out of the way
+                HideForGame();
+            }
+            else
+            {
+                Close();
+            }
         }
 
         private bool galleryWasVisible;
@@ -134,11 +186,20 @@ namespace OBShadow
             UpdateHotkeyText();
 
             statusTimer = new Timer { Interval = 1000 };
-            statusTimer.Tick += (_, __) => UpdateStatus();
+            statusTimer.Tick += (_, __) =>
+            {
+                UpdateStatus();
+                // left open behind other apps, then you went into a game from the taskbar or alt-tab
+                if (!HiddenForGame && !DialogOpen && ActiveForm == null && SystemInfo.GameInForeground())
+                {
+                    LeaveForGame();
+                }
+            };
             statusTimer.Start();
             UpdateStatus();
 
             Deactivate += (_, __) => CheckFocusSoon();
+            Activated += (_, __) => SetOnTop(true);
             KeyDown += (_, e) =>
             {
                 if (e.KeyCode == Keys.Escape)
@@ -176,14 +237,14 @@ namespace OBShadow
                 {
                     return;
                 }
-                if (Busy)
+                if (SystemInfo.GameInForeground())
                 {
-                    // a topmost window left over a fullscreen game can cost it frames, so it gets out of the way
-                    HideForGame();
+                    LeaveForGame();
                 }
                 else
                 {
-                    Close();
+                    // the desktop, a browser, a second monitor: clips stay open to watch and trim
+                    SetOnTop(false);
                 }
             }));
         }

@@ -102,6 +102,57 @@ namespace OBShadow
             return (int)pid;
         }
 
+        // a game is what you're in: a window with no title bar covering its whole monitor. the desktop,
+        // the taskbar, a maximized browser and OBShadow itself don't count, so clips stay open over those
+        private static readonly uint OwnProcessId = GetCurrentProcessId();
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentProcessId();
+
+        public static bool GameInForeground()
+        {
+            const int StyleIndex = -16;
+            const long Caption = 0x00C00000;
+            IntPtr window = GetForegroundWindow();
+            if (window == IntPtr.Zero || !GetWindowRect(window, out Rect rect))
+            {
+                return false;
+            }
+            GetWindowThreadProcessId(window, out uint pid);
+            if (pid == OwnProcessId)
+            {
+                return false;
+            }
+            var className = new System.Text.StringBuilder(64);
+            GetClassName(window, className, className.Capacity);
+            string name = className.ToString();
+            if (name == "Progman" || name == "WorkerW" || name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd")
+            {
+                return false;
+            }
+            long style = GetWindowLongPtr(window, StyleIndex).ToInt64();
+            if ((style & Caption) == Caption)
+            {
+                return false;
+            }
+            System.Drawing.Rectangle screen = System.Windows.Forms.Screen.FromHandle(window).Bounds;
+            return rect.Left <= screen.Left && rect.Top <= screen.Top && rect.Right >= screen.Right && rect.Bottom >= screen.Bottom;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
+
+        private static IntPtr GetWindowLongPtr(IntPtr window, int index)
+        {
+            return IntPtr.Size == 8 ? GetWindowLongPtr64(window, index) : new IntPtr(GetWindowLong32(window, index));
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr64(IntPtr window, int index);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong32(IntPtr window, int index);
+
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
