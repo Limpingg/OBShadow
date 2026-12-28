@@ -21,6 +21,7 @@ namespace OBShadow
         private const int SplitMicMixers = 5;
         private const int SplitRecordTracks = 7;
         private const int SingleTrack = 1;
+        private const int WindowPriorityExe = 2;
 
         // with a goxlr and separate tracks, 1 is the mix, then game, chat, music, system and mic, which is all six tracks obs has
         private const int MixTrack = 1;
@@ -147,6 +148,25 @@ ReplayBuffer={hotkey.ToObsJson()}
                 AddChannel(sources, items, canvas, settings, goxlr, "Sample", MixTrack);
             }
 
+            // one application capture per picked app, in place of desktop audio, on the tracks desktop audio would use
+            if (settings.UsesAppLevels(goxlr))
+            {
+                foreach (LevelApp app in settings.LevelApps)
+                {
+                    string name = AppSource(app.Exe);
+                    string uuid = NewUuid();
+                    var source = Source("wasapi_process_output_capture", name, uuid, new Dictionary<string, object>
+                    {
+                        // obs' "title:class:exe" with only the exe, matched by exe, so it finds the app whatever its window says
+                        { "window", "::" + app.Exe.Replace("#", "#22").Replace(":", "#3A") },
+                        { "priority", WindowPriorityExe },
+                    }, settings.SeparateTracks ? SplitDesktopMixers : SingleTrack);
+                    source["filters"] = new object[] { LevelFilter(settings.LevelOf(AudioLevels.AppKey(app.Exe))) };
+                    sources.Add(source);
+                    items.Add(SceneItem(items.Count + 1, name, uuid, canvas));
+                }
+            }
+
             // the first item draws at the bottom so the game sits over the desktop
             sources.Insert(0, Source("scene", SceneName, NewUuid(), new Dictionary<string, object>
             {
@@ -199,7 +219,7 @@ ReplayBuffer={hotkey.ToObsJson()}
             };
 
             // with a goxlr the channel captures above already hear everything this would, twice over for system
-            if (goxlr == null && settings.DesktopDevice != Settings.DeviceOff)
+            if (goxlr == null && !settings.UsesAppLevels(goxlr) && settings.DesktopDevice != Settings.DeviceOff)
             {
                 var desktop = Source("wasapi_output_capture", DesktopAudioSource, NewUuid(), Device(settings.DesktopDevice), settings.SeparateTracks ? SplitDesktopMixers : SingleTrack);
                 desktop["filters"] = new object[] { LevelFilter(settings.LevelOf(AudioLevels.Desktop)) };
@@ -256,6 +276,12 @@ ReplayBuffer={hotkey.ToObsJson()}
         private static int Track(int number)
         {
             return 1 << (number - 1);
+        }
+
+        // "App cs2.exe". never just "Game" or "Desktop", the script finds those video sources by exact name
+        public static string AppSource(string exe)
+        {
+            return "App " + exe;
         }
 
         public static string GoXlrSource(string channel)

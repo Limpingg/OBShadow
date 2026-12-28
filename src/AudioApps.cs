@@ -89,6 +89,96 @@ namespace OBShadow
             return found;
         }
 
+        // every app with sound playing on any output right now, for picking which ones get their own slider
+        public static List<LevelApp> PlayingAnywhere()
+        {
+            var found = new List<LevelApp>();
+            foreach (AudioDevice output in AudioDevices.Outputs())
+            {
+                EachActiveSession(output.Id, (session, pid) =>
+                {
+                    string exe = ExeOf(pid);
+                    if (exe != null && !found.Any(app => string.Equals(app.Exe, exe, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        found.Add(new LevelApp { Exe = exe, Name = NameOf(pid) ?? Path.GetFileNameWithoutExtension(exe) });
+                    }
+                    return false;
+                });
+            }
+            return found;
+        }
+
+        // "cs2.exe", or null for windows' own processes and the ones that are never worth a slider
+        internal static string ExeOf(int pid)
+        {
+            string path = ImagePath(pid);
+            if (path == null)
+            {
+                return null;
+            }
+            string exe = Path.GetFileName(path);
+            return Ignored.Contains(Path.GetFileNameWithoutExtension(exe)) ? null : exe;
+        }
+
+        // calls back for every playing session but windows' system sounds. return true to keep the session object,
+        // which then belongs to the caller to release
+        internal static void EachActiveSession(string deviceId, Func<ISessionControl2, int, bool> visit)
+        {
+            if (string.IsNullOrEmpty(deviceId))
+            {
+                return;
+            }
+            AudioDevices.IDevice device = null;
+            object managerObject = null;
+            ISessionEnumerator sessions = null;
+            try
+            {
+                device = AudioDevices.Open(deviceId);
+                Guid iid = typeof(ISessionManager2).GUID;
+                if (device.Activate(ref iid, AllContexts, IntPtr.Zero, out managerObject) != 0)
+                {
+                    return;
+                }
+                var manager = (ISessionManager2)managerObject;
+                if (manager.GetSessionEnumerator(out sessions) != 0 || sessions.GetCount(out int count) != 0)
+                {
+                    return;
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    if (sessions.GetSession(i, out ISessionControl2 session) != 0 || session == null)
+                    {
+                        continue;
+                    }
+                    bool keep = false;
+                    try
+                    {
+                        if (session.GetState(out int state) == 0 && state == StateActive && session.IsSystemSoundsSession() != 0
+                            && session.GetProcessId(out uint pid) == 0 && pid != 0)
+                        {
+                            keep = visit(session, (int)pid);
+                        }
+                    }
+                    finally
+                    {
+                        if (!keep)
+                        {
+                            Marshal.ReleaseComObject(session);
+                        }
+                    }
+                }
+            }
+            catch (Exception e) when (e is COMException || e is InvalidCastException || e is ArgumentException)
+            {
+            }
+            finally
+            {
+                Release(sessions);
+                Release(managerObject);
+                Release(device);
+            }
+        }
+
         // the last apps seen on each channel, so the name stays after the game closes. "key|name,name" per line
         public static Dictionary<string, List<string>> LoadRemembered(Context ctx)
         {
@@ -202,7 +292,7 @@ namespace OBShadow
             }
         }
 
-        private static void Release(object item)
+        internal static void Release(object item)
         {
             if (item != null && Marshal.IsComObject(item))
             {
@@ -221,7 +311,7 @@ namespace OBShadow
 
         // windows core audio, listed in vtable order. methods i don't call still need their slot
         [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface ISessionManager2
+        internal interface ISessionManager2
         {
             [PreserveSig] int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);
             [PreserveSig] int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr volume);
@@ -229,14 +319,14 @@ namespace OBShadow
         }
 
         [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface ISessionEnumerator
+        internal interface ISessionEnumerator
         {
             [PreserveSig] int GetCount(out int count);
             [PreserveSig] int GetSession(int index, out ISessionControl2 session);
         }
 
         [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface ISessionControl2
+        internal interface ISessionControl2
         {
             [PreserveSig] int GetState(out int state);
             [PreserveSig] int GetDisplayName(out IntPtr name);
@@ -252,6 +342,79 @@ namespace OBShadow
             [PreserveSig] int GetProcessId(out uint pid);
             [PreserveSig] int IsSystemSoundsSession();
             [PreserveSig] int SetDuckingPreference(bool optOut, IntPtr context);
+        }
+    }
+
+    // how loud each picked app is, from its own windows audio sessions on any output. the sessions are looked up
+    // again on Refresh (about once a second), reading them in between is cheap
+    public sealed class AppMeters : IDisposable
+    {
+        private readonly Dictionary<string, List<LevelMeter.IMeter>> meters = new Dictionary<string, List<LevelMeter.IMeter>>(StringComparer.OrdinalIgnoreCase);
+
+        public void Refresh(IEnumerable<string> exes)
+        {
+            Clear();
+            var wanted = new HashSet<string>(exes, StringComparer.OrdinalIgnoreCase);
+            if (wanted.Count == 0)
+            {
+                return;
+            }
+            foreach (AudioDevice output in AudioDevices.Outputs())
+            {
+                AudioApps.EachActiveSession(output.Id, (session, pid) =>
+                {
+                    string exe = AudioApps.ExeOf(pid);
+                    if (exe == null || !wanted.Contains(exe) || !(session is LevelMeter.IMeter meter))
+                    {
+                        return false;
+                    }
+                    if (!meters.TryGetValue(exe, out List<LevelMeter.IMeter> list))
+                    {
+                        meters[exe] = list = new List<LevelMeter.IMeter>();
+                    }
+                    list.Add(meter);
+                    return true;
+                });
+            }
+        }
+
+        public float Peak(string exe)
+        {
+            float peak = 0;
+            if (meters.TryGetValue(exe, out List<LevelMeter.IMeter> list))
+            {
+                foreach (LevelMeter.IMeter meter in list)
+                {
+                    try
+                    {
+                        if (meter.GetPeakValue(out float value) == 0 && value > peak)
+                        {
+                            peak = value;
+                        }
+                    }
+                    catch (COMException)
+                    {
+                    }
+                }
+            }
+            return peak;
+        }
+
+        public void Dispose()
+        {
+            Clear();
+        }
+
+        private void Clear()
+        {
+            foreach (List<LevelMeter.IMeter> list in meters.Values)
+            {
+                foreach (LevelMeter.IMeter meter in list)
+                {
+                    AudioApps.Release(meter);
+                }
+            }
+            meters.Clear();
         }
     }
 }

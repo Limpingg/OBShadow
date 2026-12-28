@@ -56,6 +56,16 @@ namespace OBShadow
         // records every goxlr channel instead of one default output, plus a track each when SeparateTracks is on
         public bool GoXlrTracks { get; set; }
 
+        // without a goxlr: record only the apps picked here, each with its own level, in place of all desktop audio.
+        // windows 10 2004 and later. desktop audio would hear the same apps again, so it's left out while this is on
+        public bool AppLevels { get; set; }
+        public List<LevelApp> LevelApps { get; set; } = new List<LevelApp>();
+
+        public bool UsesAppLevels(GoXlrDevices goxlr)
+        {
+            return goxlr == null && AppLevels && LevelApps != null && LevelApps.Count > 0 && SystemInfo.HasAppAudioCapture();
+        }
+
         // db up or down per channel, keyed like AudioLevels.Mic or "game"; missing means 0
         public Dictionary<string, int> Levels { get; set; } = new Dictionary<string, int>();
 
@@ -183,5 +193,12 @@ namespace OBShadow
             a.MicHotkey = b.MicHotkey;
             return a.ToJson() != b.ToJson();
         }
+    }
+
+    // one app with its own slider: the exe obs listens to, and the name shown for it
+    public sealed class LevelApp
+    {
+        public string Exe { get; set; }
+        public string Name { get; set; }
     }
 }

@@ -51,6 +51,12 @@ namespace OBShadow
         private FlatCombo codecCombo;
         private FlatCombo noiseCombo;
         private bool goxlrPresent;
+        private bool appLevelsShown;
+        private Panel appsBox;
+        private Label appsLabel;
+        private ActionButton addAppButton;
+        private ActionButton removeAppButton;
+        private readonly AppMeters appMeters = new AppMeters();
 
         // levels apply the moment a slider lets go, so they live outside the draft and skip the apply button
         private readonly Panel levelsPage;
@@ -70,6 +76,7 @@ namespace OBShadow
             public string Title { get; set; }
             public string DeviceId { get; set; }
             public bool ShowsApps { get; set; }
+            public string AppExe { get; set; }
         }
 
         // apps are looked up about once a second, the meters run 30 times faster
@@ -147,25 +154,34 @@ namespace OBShadow
                 levelRows.Add(new LevelRow
                 {
                     Slider = slider,
-                    Meter = new LevelMeter(channel.DeviceId),
+                    Meter = channel.AppExe == null ? new LevelMeter(channel.DeviceId) : null,
+                    AppExe = channel.AppExe,
                     Name = name,
                     Key = key,
                     Title = channel.Label,
                     DeviceId = channel.DeviceId,
                     // outputs only, a mic has no apps playing on it
-                    ShowsApps = key != AudioLevels.Mic,
+                    ShowsApps = key != AudioLevels.Mic && channel.AppExe == null,
                 });
             }
+            RefreshAppMeters();
 
             y += Ui.S(Space.SM);
-            AddNote(levelsPage, y, "Turns each channel up or down in clips and recordings, right away, even mid-recording. The apps in brackets are what plays on that channel, from your Windows sound settings. Double-click a slider to reset it.");
+            AddNote(levelsPage, y, levelRows.Any(row => row.AppExe != null)
+                ? "Turns each app up or down in clips and recordings, right away, even mid-recording. A meter only moves while that app plays sound. Pick the apps in Audio. Double-click a slider to reset it."
+                : "Turns each channel up or down in clips and recordings, right away, even mid-recording. The apps in brackets are what plays on that channel, from your Windows sound settings. Double-click a slider to reset it.");
+        }
+
+        private void RefreshAppMeters()
+        {
+            appMeters.Refresh(levelRows.Where(row => row.AppExe != null).Select(row => row.AppExe));
         }
 
         private void ClearLevelRows()
         {
             foreach (LevelRow row in levelRows)
             {
-                row.Meter.Dispose();
+                row.Meter?.Dispose();
             }
             levelRows.Clear();
             while (levelsPage.Controls.Count > 0)
@@ -178,12 +194,15 @@ namespace OBShadow
         {
             foreach (LevelRow row in levelRows)
             {
-                row.Slider.ShowPeak(row.Meter.Peak() * AudioLevels.Gain(row.Slider.Value));
+                float peak = row.AppExe != null ? appMeters.Peak(row.AppExe) : row.Meter.Peak();
+                row.Slider.ShowPeak(peak * AudioLevels.Gain(row.Slider.Value));
             }
             if (appsTick-- <= 0)
             {
                 appsTick = AppsEveryTicks;
                 UpdateChannelNames();
+                // an app that just started playing gets its meter here
+                RefreshAppMeters();
             }
         }
 
@@ -251,9 +270,10 @@ namespace OBShadow
                 owner.UpdateFound -= ShowUpdateButton;
                 foreach (LevelRow row in levelRows)
                 {
-                    row.Meter.Dispose();
+                    row.Meter?.Dispose();
                 }
                 levelRows.Clear();
+                appMeters.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -389,12 +409,48 @@ namespace OBShadow
             desktopCombo = NewCombo(outputs.ToArray(), draft.DesktopDevice, value => draft.DesktopDevice = (string)value);
             AddRow(panel, ref y, "Game and desktop audio", desktopCombo);
 
+            // a goxlr already splits audio into channels, so the per-app option only shows without one
+            goxlrPresent = GoXlr.Find() != null;
+            appLevelsShown = !goxlrPresent && SystemInfo.HasAppAudioCapture();
+            if (appLevelsShown)
+            {
+                AddToggleRow(panel, ref y, "Levels for each app", draft.AppLevels, value =>
+                {
+                    draft.AppLevels = value;
+                    UpdateAppLevels();
+                });
+                appsBox = new Panel { BackColor = Theme.Background, Height = Ui.S(Space.Control) };
+                const int buttonWidth = 84;
+                appsLabel = new Label
+                {
+                    Font = Ui.Text(TypeSize.Body),
+                    ForeColor = Theme.Text,
+                    BackColor = Theme.Background,
+                    AutoEllipsis = true,
+                    UseMnemonic = false,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Bounds = new Rectangle(0, 0, Ui.S(ControlWidth - buttonWidth * 2 - Space.SM * 2), Ui.S(Space.Control)),
+                };
+                addAppButton = new ActionButton("Add")
+                {
+                    Bounds = new Rectangle(Ui.S(ControlWidth - buttonWidth * 2 - Space.SM), 0, Ui.S(buttonWidth), Ui.S(Space.Control)),
+                };
+                removeAppButton = new ActionButton("Remove")
+                {
+                    Bounds = new Rectangle(Ui.S(ControlWidth - buttonWidth), 0, Ui.S(buttonWidth), Ui.S(Space.Control)),
+                };
+                addAppButton.Click += (_, __) => ShowAddAppMenu();
+                removeAppButton.Click += (_, __) => ShowRemoveAppMenu();
+                appsBox.Controls.AddRange(new Control[] { appsLabel, addAppButton, removeAppButton });
+                AddRow(panel, ref y, "Apps", appsBox);
+                AddHelp(panel, ref y, "Records only the apps you add, each with its own slider in Levels, in place of all desktop audio. An app needs a window open, minimized is fine.");
+            }
+
             AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
             AddHelp(panel, ref y, "Keeps a mix plus separate tracks for editing. Windows players and the preview may play only the mic track, so leave this off unless you edit.");
 
             // only shown when a goxlr is plugged in. unplugged, recording falls back to normal desktop audio,
             // and the choice is kept for when it's back
-            goxlrPresent = GoXlr.Find() != null;
             if (goxlrPresent)
             {
                 AddToggleRow(panel, ref y, "GoXLR tracks", draft.GoXlrTracks, value =>
@@ -405,12 +461,114 @@ namespace OBShadow
                 AddHelp(panel, ref y, "Records every GoXLR channel and your mic (Chat Mic on Windows default), not just the default output.");
             }
             UpdateGoXlr();
+            UpdateAppLevels();
             return panel;
         }
 
         private void UpdateGoXlr()
         {
-            desktopCombo.Enabled = !(goxlrPresent && draft.GoXlrTracks);
+            bool appsReplaceDesktop = appLevelsShown && draft.UsesAppLevels(null);
+            desktopCombo.Enabled = !(goxlrPresent && draft.GoXlrTracks) && !appsReplaceDesktop;
+        }
+
+        private void UpdateAppLevels()
+        {
+            if (!appLevelsShown)
+            {
+                return;
+            }
+            List<LevelApp> apps = draft.LevelApps ?? new List<LevelApp>();
+            appsLabel.Text = apps.Count == 0 ? "None yet" : string.Join(", ", apps.Select(app => app.Name));
+            appsLabel.ForeColor = draft.AppLevels && apps.Count > 0 ? Theme.Text : Theme.Muted;
+            addAppButton.Enabled = draft.AppLevels;
+            removeAppButton.Enabled = draft.AppLevels && apps.Count > 0;
+            UpdateGoXlr();
+            UpdateDirty();
+        }
+
+        // what's making sound right now is what someone wants a slider for, anything else is a browse away
+        private void ShowAddAppMenu()
+        {
+            var menu = new ContextMenuStrip();
+            List<LevelApp> current = draft.LevelApps ?? new List<LevelApp>();
+            AudioApps.ForgetNames();
+            List<LevelApp> playing = AudioApps.PlayingAnywhere()
+                .Where(app => !current.Any(have => string.Equals(have.Exe, app.Exe, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            if (playing.Count == 0)
+            {
+                menu.Items.Add(new ToolStripMenuItem("Nothing else is playing sound right now") { Enabled = false });
+            }
+            foreach (LevelApp app in playing)
+            {
+                LevelApp pick = app;
+                menu.Items.Add(app.Name + "  (" + app.Exe + ")", null, (_, __) => AddApp(pick));
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Browse for an app...", null, (_, __) => BrowseForApp());
+            menu.Closed += (_, __) => BeginInvoke(new Action(menu.Dispose));
+            menu.Show(addAppButton, new Point(0, addAppButton.Height));
+        }
+
+        private void ShowRemoveAppMenu()
+        {
+            var menu = new ContextMenuStrip();
+            foreach (LevelApp app in draft.LevelApps ?? new List<LevelApp>())
+            {
+                LevelApp pick = app;
+                menu.Items.Add(app.Name, null, (_, __) =>
+                {
+                    draft.LevelApps = draft.LevelApps.Where(have => have != pick).ToList();
+                    UpdateAppLevels();
+                });
+            }
+            menu.Closed += (_, __) => BeginInvoke(new Action(menu.Dispose));
+            menu.Show(removeAppButton, new Point(0, removeAppButton.Height));
+        }
+
+        private void BrowseForApp()
+        {
+            using (var dialog = new OpenFileDialog { Title = "Pick an app to give its own level", Filter = "Apps (*.exe)|*.exe" })
+            {
+                if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+                {
+                    return;
+                }
+                string name = null;
+                try
+                {
+                    name = System.Diagnostics.FileVersionInfo.GetVersionInfo(dialog.FileName).FileDescription?.Trim();
+                }
+                catch (FileNotFoundException)
+                {
+                }
+                if (string.IsNullOrEmpty(name) || name.Length > 40)
+                {
+                    name = Path.GetFileNameWithoutExtension(dialog.FileName);
+                }
+                AddApp(new LevelApp { Exe = Path.GetFileName(dialog.FileName), Name = name });
+            }
+        }
+
+        // eight is plenty, and each one is a capture obs runs the whole time
+        private const int MostApps = 8;
+
+        private void AddApp(LevelApp app)
+        {
+            List<LevelApp> apps = draft.LevelApps ?? new List<LevelApp>();
+            if (apps.Any(have => string.Equals(have.Exe, app.Exe, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+            if (apps.Count >= MostApps)
+            {
+                ShowMessage("That's the most apps there's room for. Remove one first.");
+                return;
+            }
+            draft.LevelApps = apps.Concat(new[] { app }).ToList();
+            ShowMessage("Click Apply to start recording " + app.Name + " on its own.");
+            UpdateAppLevels();
         }
 
         private Panel BuildHotkeysTab()

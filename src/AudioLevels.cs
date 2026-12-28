@@ -12,6 +12,8 @@ namespace OBShadow
         public string Label { get; set; }
         public string Source { get; set; }
         public string DeviceId { get; set; }
+        // set for an app's own slider, which is metered from that app's windows audio session instead of a device
+        public string AppExe { get; set; }
     }
 
     // each audio source in obs gets a gain filter, which the lua script can change while obs keeps recording
@@ -29,6 +31,11 @@ namespace OBShadow
         public static int Clamp(int db)
         {
             return Math.Max(MinDb, Math.Min(MaxDb, db));
+        }
+
+        public static string AppKey(string exe)
+        {
+            return "app:" + exe.ToLowerInvariant();
         }
 
         public static string GoXlrKey(string channel)
@@ -56,6 +63,13 @@ namespace OBShadow
                     }
                 }
             }
+            else if (settings.UsesAppLevels(goxlr))
+            {
+                foreach (LevelApp app in settings.LevelApps)
+                {
+                    channels.Add(new LevelChannel { Key = AppKey(app.Exe), Label = app.Name, Source = ProfileWriter.AppSource(app.Exe), AppExe = app.Exe });
+                }
+            }
             else if (settings.DesktopDevice != Settings.DeviceOff)
             {
                 channels.Add(new LevelChannel { Key = Desktop, Label = "Desktop audio", Source = ProfileWriter.DesktopAudioSource, DeviceId = Resolve(settings.DesktopDevice, true) });
@@ -75,6 +89,10 @@ namespace OBShadow
                 lines.Add(settings.LevelOf(GoXlrKey(channel)) + "|" + ProfileWriter.GoXlrSource(channel));
             }
             lines.Add(settings.LevelOf(Desktop) + "|" + ProfileWriter.DesktopAudioSource);
+            foreach (LevelApp app in settings.LevelApps ?? new List<LevelApp>())
+            {
+                lines.Add(settings.LevelOf(AppKey(app.Exe)) + "|" + ProfileWriter.AppSource(app.Exe));
+            }
             lines.Add(settings.LevelOf(Mic) + "|" + ProfileWriter.MicSource);
 
             Directory.CreateDirectory(ctx.AppDir);
@@ -148,7 +166,7 @@ namespace OBShadow
         }
 
         [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        private interface IMeter
+        internal interface IMeter
         {
             [PreserveSig]
             int GetPeakValue(out float peak);

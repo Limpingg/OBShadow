@@ -120,6 +120,22 @@ namespace OBShadow
             public int Bottom;
         }
 
+        // obs' application audio capture needs windows 10 2004 (build 19041) or later
+        public static bool HasAppAudioCapture()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                {
+                    return int.TryParse(key?.GetValue("CurrentBuildNumber") as string, out int build) && build >= 19041;
+                }
+            }
+            catch (Exception e) when (e is System.Security.SecurityException || e is UnauthorizedAccessException || e is System.IO.IOException)
+            {
+                return false;
+            }
+        }
+
         public static int TotalMemoryGb()
         {
             var status = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
