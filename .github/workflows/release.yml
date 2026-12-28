@@ -1,9 +1,13 @@
 name: Release
 
-# push a tag like v0.7.0 or 0.7.0 (or publish a release with one) and this builds the app, the setup wizard
-# and checksums, and attaches them to that release. to rebuild an existing release, use Run workflow and give its tag
+# a new version in OBShadow.csproj on main publishes itself: this builds the app, the setup wizard and
+# checksums, then creates the release for that version with them attached, using release-notes/<version>.md.
+# a tag like 0.7.0 (or a release made by hand) gets its files attached the same way.
+# to rebuild an existing release, use Run workflow and give its tag
 on:
   push:
+    branches: [main]
+    paths: ['OBShadow.csproj']
     tags: ['v*', '[0-9]*']
   workflow_dispatch:
     inputs:
@@ -73,16 +77,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          # run by hand with no tag: use the existing release for this version, as 0.7.0 or v0.7.0
+          $v = "${{ steps.version.outputs.value }}"
+          $files = 'dist/OBShadow.exe', 'dist/OBShadow.exe.sha256', 'dist/OBShadow-Setup.exe', 'dist/OBShadow-Setup.exe.sha256'
+          # no tag given: use the existing release for this version, as 0.7.0 or v0.7.0
           if (-not $env:TAG) {
-            foreach ($t in "${{ steps.version.outputs.value }}", "v${{ steps.version.outputs.value }}") {
+            foreach ($t in $v, "v$v") {
               gh release view $t 2>$null
               if ($LASTEXITCODE -eq 0) { $env:TAG = $t; break }
             }
-            if (-not $env:TAG) { Write-Host "No release for this version yet, so the files are only in the build artifact."; exit 0 }
           }
-          gh release view "$env:TAG" 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create "$env:TAG" --title "OBShadow ${{ steps.version.outputs.value }}" --generate-notes
+          if ($env:TAG) {
+            gh release view "$env:TAG" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              gh release upload "$env:TAG" @files --clobber
+              if ($LASTEXITCODE -ne 0) { throw "Upload failed" }
+              exit 0
+            }
+          } else {
+            $env:TAG = $v
           }
-          gh release upload "$env:TAG" dist/OBShadow.exe dist/OBShadow.exe.sha256 dist/OBShadow-Setup.exe dist/OBShadow-Setup.exe.sha256 --clobber
+          # a new version: the release is created with its files already on it, so the in-app updater
+          # never sees a release with nothing to download
+          $notes = "release-notes/$v.md"
+          if (Test-Path $notes) {
+            gh release create "$env:TAG" @files --target "${{ github.sha }}" --title $v --notes-file $notes
+          } else {
+            gh release create "$env:TAG" @files --target "${{ github.sha }}" --title $v --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Creating the release failed" }

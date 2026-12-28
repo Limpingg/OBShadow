@@ -75,8 +75,20 @@ namespace OBShadow
             else
             {
                 Companion.RequestQuit();
-                ctx.Report("Waiting for admin approval (installing OBS can take a minute)");
-                Elevated.Request(ctx, Elevated.ModeSetup, closeObs, settings);
+                // admin is only for installing obs and its startup task. an update or a second run usually needs neither
+                string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+                string installed = Obs.FindInstalledRoot();
+                bool needsAdmin = settings.RunAsAdmin || !ObsInstaller.IsReady()
+                    || !StartupTask.Matches(sid, installed, settings.RunAsAdmin);
+                if (needsAdmin)
+                {
+                    ctx.Report("Waiting for admin approval (installing OBS can take a minute)");
+                    Elevated.Request(ctx, Elevated.ModeSetup, closeObs, settings);
+                }
+                else if (closeObs && !Obs.Close(ctx, ObsCloseTimeoutMs))
+                {
+                    throw new SetupException("OBS didn't close. Close it yourself and run this again.");
+                }
             }
 
             string root = Obs.FindRoot(ctx);

@@ -51,3 +51,12 @@ Filename: "{app}\OBShadow.exe"; Parameters: "--remove --quiet"; RunOnceId: "Remo
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\update"
+; files the app writes while running. settings, upload history and the obs config backup stay in case of a reinstall
+Type: files; Name: "{app}\command.txt"
+Type: files; Name: "{app}\command.txt.tmp"
+Type: files; Name: "{app}\status.txt"
+Type: files; Name: "{app}\levels.txt"
+Type: files; Name: "{app}\channel-apps.txt"
+Type: files; Name: "{app}\elevated.result"
+Type: files; Name: "{app}\setup.log"
+Type: files; Name: "{app}\settings.json.tmp"

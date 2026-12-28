@@ -79,6 +79,28 @@ namespace OBShadow
             }
         }
 
+        // the task is already there with exactly these settings, so there's nothing for admin to change.
+        // any doubt (can't read it, different obs, different user) means no
+        public static bool Matches(string sid, string obsRoot, bool runAsAdmin)
+        {
+            try
+            {
+                if (Shell.Run("schtasks", $"/query /tn \"{Name}\" /xml", 15000, out string xml) != 0)
+                {
+                    return false;
+                }
+                string runLevel = runAsAdmin ? "HighestAvailable" : "LeastPrivilege";
+                return xml.Contains("<Command>" + SecurityElement.Escape(Obs.ExePath(obsRoot)) + "</Command>")
+                    && xml.Contains("<Arguments>" + SecurityElement.Escape(Obs.LaunchArgs) + "</Arguments>")
+                    && xml.Contains("<RunLevel>" + runLevel + "</RunLevel>")
+                    && xml.Contains("<UserId>" + sid + "</UserId>");
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
         public static void Delete()
         {
             Shell.Run("schtasks", $"/delete /tn \"{Name}\" /f", 30000, out _);

@@ -519,6 +519,7 @@ namespace OBShadow
 
             EnforceReplayOff(status);
             EnforceMic(status);
+            WarnIfDiskLow();
 
             if (DateTime.UtcNow >= nextUpdateCheck && !checkingUpdate)
             {
@@ -529,6 +530,43 @@ namespace OBShadow
                 }
             }
         }
+
+        // a full drive makes saving fail with no sign in game, so a warning comes first. checked once a minute
+        private void WarnIfDiskLow()
+        {
+            if (DateTime.UtcNow < nextDiskCheck)
+            {
+                return;
+            }
+            nextDiskCheck = DateTime.UtcNow.AddMinutes(1);
+            try
+            {
+                string folder = Settings.Load(ctx).ClipsDir;
+                string root = Path.GetPathRoot(folder);
+                if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\") || !Directory.Exists(root))
+                {
+                    return;
+                }
+                long freeGb = new DriveInfo(root).AvailableFreeSpace / 1073741824L;
+                if (freeGb >= LowDiskGb)
+                {
+                    diskWarned = false;
+                    return;
+                }
+                if (!diskWarned)
+                {
+                    diskWarned = true;
+                    tray.ShowBalloonTip(8000, Context.AppName, $"Only {freeGb} GB left on {root.TrimEnd('\\')}. Clips may stop saving. Free up space or pick another folder in Settings.", ToolTipIcon.Warning);
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+            }
+        }
+
+        private const int LowDiskGb = 5;
+        private DateTime nextDiskCheck;
+        private bool diskWarned;
 
         // obs always starts its buffer at login, so i turn it back off if the user left it off
         private void EnforceReplayOff(ObsStatus status)

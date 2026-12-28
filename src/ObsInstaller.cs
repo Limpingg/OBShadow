@@ -81,7 +81,7 @@ namespace OBShadow
             }
         }
 
-        private static bool IsReady()
+        public static bool IsReady()
         {
             string root = Obs.FindInstalledRoot();
             return root != null && Obs.IsNewEnough(root);

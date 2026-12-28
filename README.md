@@ -147,7 +147,7 @@ OBShadow has no telemetry, analytics or accounts. It only goes online to:
 
 ## Good to know
 
-- **Anti-cheat:** game capture hooks into fullscreen games, so some anti-cheats may block it or object. Switch to desktop capture in settings for games like Valorant, CS2 or FACEIT, since it doesn't touch the game. The overlay itself is a normal window and never injects into games.
+- **Anti-cheat:** game capture uses OBS's own capture hook, which the big anti-cheats (VAC in CS2, FACEIT, Easy Anti-Cheat in Apex, Vanguard) allow, and it can't get you banned. If a game blocks it or your clips come out black, switch to desktop capture in Settings > Video, which doesn't touch the game. The overlay is a normal window and never injects into games.
 - **Desktop capture** records the whole monitor, so notifications and the overlay can end up in clips.
 - **Microphone:** your mic is recorded by default. Turn it off from the overlay if you don't want that.
 - **DRM:** OBShadow doesn't get around DRM. Protected video should show up black in clips.

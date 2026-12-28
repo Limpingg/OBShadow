@@ -45,7 +45,9 @@ namespace OBShadow
 
             string programFiles = Environment.GetEnvironmentVariable("ProgramW6432")
                 ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            foreach (string candidate in new[] { fromRegistry, Path.Combine(programFiles, "obs-studio") })
+            var candidates = new List<string> { fromRegistry, Path.Combine(programFiles, "obs-studio") };
+            candidates.AddRange(SteamCopies());
+            foreach (string candidate in candidates)
             {
                 if (!string.IsNullOrEmpty(candidate) && File.Exists(ExePath(candidate)))
                 {
@@ -53,6 +55,42 @@ namespace OBShadow
                 }
             }
             return null;
+        }
+
+        // obs from steam lives in a steam library, often on another drive, and steam keeps it updated
+        private static IEnumerable<string> SteamCopies()
+        {
+            var found = new List<string>();
+            try
+            {
+                string steam;
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"))
+                {
+                    steam = key?.GetValue("SteamPath") as string;
+                }
+                if (string.IsNullOrEmpty(steam))
+                {
+                    return found;
+                }
+                var libraries = new List<string> { steam };
+                string list = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+                if (File.Exists(list))
+                {
+                    foreach (System.Text.RegularExpressions.Match match in
+                        System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(list), "\"path\"\\s+\"([^\"]+)\""))
+                    {
+                        libraries.Add(match.Groups[1].Value.Replace(@"\\", @"\"));
+                    }
+                }
+                foreach (string library in libraries)
+                {
+                    found.Add(Path.Combine(library, "steamapps", "common", "OBS Studio"));
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)
+            {
+            }
+            return found;
         }
 
         public static bool IsNewEnough(string root)
