@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to build and attach to, like 0.7.0 (leave empty to only build)'
+        description: 'Release tag to attach to, like 0.7.0. Leave empty to use the release for the current version'
         required: false
 
 permissions:
@@ -69,11 +69,18 @@ jobs:
           path: dist/*
 
       - name: Attach to release
-        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
+          # run by hand with no tag: use the existing release for this version, as 0.7.0 or v0.7.0
+          if (-not $env:TAG) {
+            foreach ($t in "${{ steps.version.outputs.value }}", "v${{ steps.version.outputs.value }}") {
+              gh release view $t 2>$null
+              if ($LASTEXITCODE -eq 0) { $env:TAG = $t; break }
+            }
+            if (-not $env:TAG) { Write-Host "No release for this version yet, so the files are only in the build artifact."; exit 0 }
+          }
           gh release view "$env:TAG" 2>$null
           if ($LASTEXITCODE -ne 0) {
             gh release create "$env:TAG" --title "OBShadow ${{ steps.version.outputs.value }}" --generate-notes
