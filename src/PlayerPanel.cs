@@ -34,6 +34,8 @@ namespace OBShadow
         private readonly MediaCache cache;
         private readonly Func<bool> confirmUpload;
         private readonly Action closeOverlay;
+        private readonly Action<bool> busyChanged;
+        private readonly Action<bool> dialogChanged;
 
         private readonly Panel frame = new Panel { BackColor = Color.Black };
         private readonly IconButton playButton = new IconButton(Icons.Play) { Boxed = true };
@@ -105,17 +107,25 @@ namespace OBShadow
         // a file was made, replaced or deleted: the gallery rescans and shows this path, or the folder if null
         public event Action<string> FilesChanged;
 
-        public PlayerPanel(Context ctx, Uploader uploads, MediaCache cache, Func<bool> confirmUpload, Action closeOverlay)
+        public PlayerPanel(Context ctx, Uploader uploads, MediaCache cache, Func<bool> confirmUpload, Action closeOverlay, Action<bool> busyChanged, Action<bool> dialogChanged)
         {
             this.ctx = ctx;
             this.uploads = uploads;
             this.cache = cache;
             this.confirmUpload = confirmUpload;
             this.closeOverlay = closeOverlay;
+            this.busyChanged = busyChanged;
+            this.dialogChanged = dialogChanged;
             BackColor = Theme.Background;
 
             strip = new ThumbStrip(cache, StripCount);
-            strip.Picked += picked => FilePicked?.Invoke(picked);
+            strip.Picked += picked =>
+            {
+                if (!saving)
+                {
+                    FilePicked?.Invoke(picked);
+                }
+            };
 
             playButton.Click += (_, __) => Toggle();
             backButton.Click += (_, __) => Skip(-SkipSeconds);
@@ -204,6 +214,7 @@ namespace OBShadow
         {
             this.files = files;
             this.file = file;
+            open = true;
 
             if (video == null)
             {
@@ -242,8 +253,12 @@ namespace OBShadow
             UpdatePlayState();
         }
 
+        // a save that's running carries on, but once the player is left it no longer touches what's on screen
+        private bool open;
+
         public void Unload()
         {
+            open = false;
             tick.Stop();
             video?.Unload();
         }
@@ -361,7 +376,8 @@ namespace OBShadow
                 stopEditButton.SetBounds(width - half, y, half, button);
                 y += button + Ui.S(Space.SM);
                 startButton.Visible = endButton.Visible = saveCopyButton.Visible = replaceButton.Visible = stopEditButton.Visible = true;
-                startButton.Enabled = endButton.Enabled = saveCopyButton.Enabled = replaceButton.Enabled = !saving;
+                startButton.Enabled = endButton.Enabled = saveCopyButton.Enabled = !saving;
+                replaceButton.Enabled = !saving && !singleTrackOnly;
                 stopEditButton.Label = saving ? "Stop" : "Cancel";
                 if (saving)
                 {
@@ -510,7 +526,10 @@ namespace OBShadow
         {
             if (key == System.Windows.Input.Key.Escape)
             {
-                closeOverlay();
+                if (!saving)
+                {
+                    closeOverlay();
+                }
                 return;
             }
             HandleKey((Keys)System.Windows.Input.KeyInterop.VirtualKeyFromKey(key));
@@ -566,17 +585,40 @@ namespace OBShadow
 
         private void StartTrim()
         {
-            if (video == null || video.HasFailed || video.Length <= TimeSpan.Zero)
+            if (saving || video == null || video.HasFailed || video.Length <= TimeSpan.Zero)
             {
                 return;
             }
             trimming = true;
+            singleTrackOnly = false;
             editError.Text = "";
+            replaceButton.Enabled = true;
             scrub.SetTrim(0, 1);
             scrub.TrimVisible = true;
             UpdateTrimInfo();
             LayoutSide();
+            CheckAudioTracks(file);
         }
+
+        // a trimmed copy keeps only the first audio track, so a clip with separate tracks can't be replaced by one
+        private async void CheckAudioTracks(LibraryFile checking)
+        {
+            int tracks = await ClipEditor.AudioTrackCountAsync(checking.Path);
+            if (IsDisposed || !open || file != checking || !trimming)
+            {
+                return;
+            }
+            singleTrackOnly = tracks > 1;
+            if (tracks <= 1)
+            {
+                return;
+            }
+            replaceButton.Enabled = false;
+            editError.Text = "This clip has " + tracks + " audio tracks. A trimmed copy keeps only the mixed one, so Replace is off.";
+            LayoutSide();
+        }
+
+        private bool singleTrackOnly;
 
         private void SetTrimPoint(bool start)
         {
@@ -623,7 +665,7 @@ namespace OBShadow
         // a copy goes next to the original. replace keeps the original in the recycle bin, so it can be undone
         private async void SaveTrim(bool replace)
         {
-            if (saving || video == null)
+            if (saving || video == null || file == null)
             {
                 return;
             }
@@ -642,11 +684,14 @@ namespace OBShadow
                 return;
             }
 
-            string source = file.Path;
+            LibraryFile editing = file;
+            string source = editing.Path;
             string folder = Path.GetDirectoryName(source);
             string name = Path.GetFileNameWithoutExtension(source);
             string target = Path.Combine(folder, name + (replace ? " (editing)" : " (trimmed)") + ".mp4");
             saving = true;
+            // the overlay stays open while this runs, closing it would throw the export away
+            busyChanged(true);
             editError.Text = "";
             editBar.Value = 0;
             if (video.Playing)
@@ -656,57 +701,150 @@ namespace OBShadow
             LayoutSide();
             saveCancel = new CancellationTokenSource();
             string show = null;
+            string problem = null;
             try
             {
                 string made = await ClipEditor.TrimAsync(source, start, end, target, new Progress<double>(p => editBar.Value = p), saveCancel.Token);
                 show = made;
-                if (replace)
+                if (replace && !IsDisposed && open && file == editing)
                 {
-                    video.Unload();
-                    string final = Path.ChangeExtension(source, ".mp4");
-                    await Task.Run(() =>
+                    problem = await ReplaceOriginal(source, made);
+                    if (problem == null)
                     {
-                        Recycle(source);
-                        if (File.Exists(final))
-                        {
-                            Recycle(final);
-                        }
-                        File.Move(made, final);
-                    });
-                    show = final;
-                    cache.Forget(final);
+                        show = source.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? source : replacedPath;
+                    }
                 }
             }
             catch (OperationCanceledException)
             {
-                editError.Text = "";
             }
             catch (Exception e)
             {
                 ctx.Log("Trim failed: " + e);
-                editError.Text = e is SetupException ? e.Message : "Couldn't save the edit: " + e.Message;
+                problem = e is SetupException ? e.Message : "Couldn't save the edit: " + e.Message;
             }
-            saving = false;
-            saveCancel.Dispose();
-            saveCancel = null;
+            finally
+            {
+                saving = false;
+                saveCancel.Dispose();
+                saveCancel = null;
+                busyChanged(false);
+            }
+            if (IsDisposed || !open || file != editing)
+            {
+                // another clip is open now; the gallery still picks up the new file on its next look
+                return;
+            }
             if (show != null)
             {
-                EndEditing();
+                if (problem == null)
+                {
+                    EndEditing();
+                }
+                else
+                {
+                    editError.Text = problem;
+                }
+                cache.Forget(show);
                 FilesChanged?.Invoke(show);
             }
             else
             {
+                editError.Text = problem ?? "";
                 LayoutSide();
+            }
+        }
+
+        private string replacedPath;
+
+        // the original goes to the recycle bin and the trimmed copy takes its name. null when that worked
+        private async Task<string> ReplaceOriginal(string source, string made)
+        {
+            video.Unload();
+            // the player lets go of the file a moment after it's told to
+            Exception last = null;
+            for (int i = 0; i < 10; i++)
+            {
+                try
+                {
+                    Recycle(source);
+                    last = null;
+                    break;
+                }
+                catch (OperationCanceledException)
+                {
+                    last = null;
+                    video.Load(source);
+                    return "The original was kept, so the trimmed copy is saved as " + Path.GetFileName(made) + ".";
+                }
+                catch (IOException e)
+                {
+                    last = e;
+                    await Task.Delay(300);
+                }
+            }
+            if (last != null)
+            {
+                ctx.Log("Replace failed: " + last);
+                video.Load(source);
+                return "Couldn't replace the original (" + last.Message + "). The trimmed copy is saved as " + Path.GetFileName(made) + ".";
+            }
+            // an mkv original becomes an mp4, without ever touching another clip that has that name
+            string final = source.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                ? source
+                : ClipEditor.UniquePath(Path.ChangeExtension(source, ".mp4"));
+            try
+            {
+                File.Move(made, final);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                ctx.Log("Replace move failed: " + e);
+                return "The original is in the Recycle Bin, and the trimmed copy is saved as " + Path.GetFileName(made) + ".";
+            }
+            replacedPath = final;
+            cache.Forget(final);
+            // a link made from the old clip shows the untrimmed version, so it no longer belongs to this file
+            uploads.Forget(source);
+            return null;
+        }
+
+        // hidden over a game while a save finishes: nothing keeps playing behind it
+        public void PauseVideo()
+        {
+            if (video != null && video.Playing)
+            {
+                video.Pause();
+                UpdatePlayState();
+            }
+        }
+
+        // on a drive without a recycle bin windows asks first, and the overlay must stay open under that question
+        private void Recycle(string path)
+        {
+            dialogChanged(true);
+            try
+            {
+                RecycleBin.Send(path, Handle);
+            }
+            finally
+            {
+                dialogChanged(false);
             }
         }
 
         // a second click within 3 seconds deletes, so one stray click can't. it goes to the recycle bin
         private void RemoveClicked()
         {
+            if (saving || file == null)
+            {
+                return;
+            }
+            UploadJob upload = uploads.Get(file.Path);
             if (!confirmRemove)
             {
                 confirmRemove = true;
-                removeButton.Label = "Sure?";
+                removeButton.Label = upload != null && upload.State == UploadState.Done ? "Sure? Link too" : "Sure?";
                 removeReset.Stop();
                 removeReset.Start();
                 return;
@@ -722,21 +860,24 @@ namespace OBShadow
             {
                 Recycle(path);
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is OperationCanceledException)
+            catch (OperationCanceledException)
+            {
+                video.Load(path);
+                LayoutSide();
+                return;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 editError.Text = "Couldn't delete it: " + e.Message;
                 video.Load(path);
                 LayoutSide();
                 return;
             }
+            // an upload in progress stops, and a finished one's public link is taken down with the clip
+            uploads.Cancel(path);
+            uploads.Delete(path);
+            uploads.Forget(path);
             FilesChanged?.Invoke(neighbour?.Path);
-        }
-
-        private static void Recycle(string path)
-        {
-            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
-                Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
-                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
         }
 
         private void ShowInFolder()

@@ -109,11 +109,12 @@ end
 
 local function clean_name(name)
     name = name:gsub('[<>:"/\\|?*%c]', "")
-    name = name:gsub("^[%s%.]+", "")
-    name = name:gsub("[%s%.]+$", "")
     if #name > 80 then
         name = name:sub(1, 80):gsub("[\128-\255]+$", "")
     end
+    -- trimmed after cutting, so a cut can't leave a trailing space windows drops from the folder name
+    name = name:gsub("^[%s%.]+", "")
+    name = name:gsub("[%s%.]+$", "")
     if name == "" then
         return nil
     end
@@ -167,6 +168,15 @@ local function mic_state()
     return muted and "off" or "on"
 end
 
+-- written beside it and swapped in where obs offers that, so the app never reads half a file
+local function write_status_file(text)
+    if obs.os_quick_write_utf8_file_safe ~= nil then
+        obs.os_quick_write_utf8_file_safe(status_file, text, #text, false, "tmp", nil)
+    else
+        obs.os_quick_write_utf8_file(status_file, text, #text, false)
+    end
+end
+
 local function write_status()
     local replay = obs.obs_frontend_replay_buffer_active() and "on" or "off"
     local recording = obs.obs_frontend_recording_active() and "on" or "off"
@@ -176,7 +186,7 @@ local function write_status()
         .. "\nrecordstart=" .. record_started
         .. "\nmic=" .. last_mic
         .. "\ngame=" .. (game or "") .. "\n"
-    obs.os_quick_write_utf8_file(status_file, text, #text, false)
+    write_status_file(text)
 end
 
 local function on_hooked(data)
@@ -359,6 +369,7 @@ local function start_recording()
         obs.config_set_string(config, OUTPUT_SECTION, OUTPUT_PATH_KEY, recordings_dir)
         record_path_wait = 0
     end
+    play_sound()
     obs.obs_frontend_recording_start()
 end
 
@@ -432,10 +443,10 @@ local function on_event(event)
         or event == obs.OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED then
         status_dirty = true
     elseif event == obs.OBS_FRONTEND_EVENT_RECORDING_STARTED then
+        -- the start sound already played when the start was asked for, before the file opened, so it isn't in it
         restore_clips_path()
         record_started = os.time()
         status_dirty = true
-        play_sound()
     elseif event == obs.OBS_FRONTEND_EVENT_RECORDING_STOPPED then
         restore_clips_path()
         move_into_game_folder(obs.obs_frontend_get_last_recording(), record_game or game or foreground_game() or DESKTOP_FOLDER, "")
@@ -588,8 +599,11 @@ function script_save(settings)
 end
 
 function script_unload()
+    -- the sound buffers are freed with the script, so playback stops first
+    winmm.PlaySoundW(nil, nil, 0)
+    restore_clips_path()
     local text = "script=off\nreplay=off\nrecording=off\nrecordstart=0\nmic=none\ngame=\n"
-    obs.os_quick_write_utf8_file(status_file, text, #text, false)
+    write_status_file(text)
 end
 
 function script_tick(seconds)

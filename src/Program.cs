@@ -18,6 +18,8 @@ namespace OBShadow
             }
 
             Context ctx = Context.ForThisUser();
+            // a background thread failing still ends the process, but it says why in the log first
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => ctx.Log("Crash: " + e.ExceptionObject);
             string action = args.Contains("--remove") ? "remove" : args.Contains("--setup") ? "setup" : null;
 
             if (args.Contains("--quiet"))
@@ -35,14 +37,20 @@ namespace OBShadow
 
             // anything missed elsewhere goes to the log with a plain message, instead of .NET's crash dialog
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            bool tray = args.Contains("--tray");
             Application.ThreadException += (_, e) =>
             {
                 ctx.Log(e.Exception.ToString());
+                // a message box would pull focus out of a fullscreen game, so the tray only logs
+                if (tray)
+                {
+                    return;
+                }
                 MessageBox.Show("Something went wrong: " + e.Exception.Message + Environment.NewLine + Environment.NewLine + "Details are in " + ctx.LogPath,
                     Context.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             };
 
-            if (args.Contains("--tray"))
+            if (tray)
             {
                 return Companion.Run(ctx, args.Contains("--login"));
             }
@@ -50,7 +58,14 @@ namespace OBShadow
             // setup and remove replace or delete the installed exe, a tray started from it would hold it open
             if (Setup.IsInstalled(ctx) && action == null)
             {
-                Companion.EnsureRunning(ctx);
+                try
+                {
+                    Companion.EnsureRunning(ctx);
+                }
+                catch (Exception e)
+                {
+                    ctx.Log("Starting the tray failed: " + e);
+                }
             }
             Application.Run(new MainForm(ctx, action));
             return 0;

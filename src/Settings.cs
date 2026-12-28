@@ -84,7 +84,8 @@ namespace OBShadow
         public static Settings Load(Context ctx)
         {
             Settings settings = null;
-            for (int attempt = 0; attempt < 3 && settings == null; attempt++)
+            bool busy = false;
+            for (int attempt = 0; attempt < 10 && settings == null; attempt++)
             {
                 try
                 {
@@ -92,10 +93,11 @@ namespace OBShadow
                         ? new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(ctx.SettingsPath)) ?? new Settings()
                         : new Settings();
                 }
-                catch (IOException)
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    // another part of the app is saving right now
-                    System.Threading.Thread.Sleep(30);
+                    // another part of the app, or a virus scanner, has it open right now
+                    busy = true;
+                    System.Threading.Thread.Sleep(50);
                 }
                 catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                 {
@@ -104,7 +106,12 @@ namespace OBShadow
                     settings = new Settings();
                 }
             }
-            settings = settings ?? new Settings();
+            if (settings == null)
+            {
+                // the real file is still there, so these stand-in defaults must never be saved over it
+                ctx.Log("settings.json stayed locked, using defaults for now" + (busy ? "" : "."));
+                settings = new Settings { readFailed = true };
+            }
             if (string.IsNullOrEmpty(settings.ClipsDir))
             {
                 settings.ClipsDir = ctx.ClipsDir;
@@ -116,8 +123,18 @@ namespace OBShadow
             return settings;
         }
 
+        private bool readFailed;
+
+        // a stand-in from a locked file, which has to be loaded again before anything is saved
+        [System.Web.Script.Serialization.ScriptIgnore]
+        public bool ReadFailed => readFailed;
+
         public void Save(Context ctx)
         {
+            if (readFailed)
+            {
+                throw new IOException("Your settings file couldn't be read just now, so it wasn't overwritten. Try again in a moment.");
+            }
             Directory.CreateDirectory(ctx.AppDir);
             // written beside it and swapped in, so a crash mid-save leaves the old file, not half a new one
             string temp = ctx.SettingsPath + ".tmp";
@@ -191,6 +208,12 @@ namespace OBShadow
             a.ScreenshotHotkey = b.ScreenshotHotkey;
             a.ReplayHotkey = b.ReplayHotkey;
             a.MicHotkey = b.MicHotkey;
+            // picking apps or flipping the switch with none picked changes nothing obs records
+            if (!a.UsesAppLevels(null) && !b.UsesAppLevels(null))
+            {
+                a.AppLevels = b.AppLevels;
+                a.LevelApps = b.LevelApps;
+            }
             return a.ToJson() != b.ToJson();
         }
     }

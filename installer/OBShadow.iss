@@ -44,6 +44,8 @@ Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 ; the app's own setup does the real work: OBS install or update, the profile, hotkeys, the tray at login
 Filename: "{app}\OBShadow.exe"; Parameters: "--setup"; Description: "Set up OBS and start OBShadow"; Flags: postinstall nowait skipifsilent
 Filename: "{app}\OBShadow.exe"; Parameters: "--setup --quiet"; Flags: runhidden waituntilterminated; Check: WizardSilent
+; the wizard closed the tray to replace it, so it comes back even when the setup box above is unticked
+Filename: "{app}\OBShadow.exe"; Parameters: "--tray"; Flags: nowait runasoriginaluser; Check: not WizardSilent
 
 [UninstallRun]
 ; puts OBS and Windows back the way they were and removes the OBShadow profile. clips are kept.

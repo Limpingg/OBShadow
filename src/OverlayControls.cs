@@ -183,6 +183,9 @@ namespace OBShadow
         private readonly int min;
         private readonly int max;
         private int value;
+
+        // what a double-click returns it to: 0 db for levels, the default for the clip sound's volume
+        public int ResetValue { get; set; }
         private float meterDb = FloorDb;
 
         // a plain slider (like volume) has no level meter and its own readout
@@ -290,7 +293,7 @@ namespace OBShadow
             base.OnMouseDoubleClick(e);
             if (Enabled && e.Button == MouseButtons.Left)
             {
-                Value = 0;
+                Value = ResetValue;
             }
         }
 
@@ -447,7 +450,7 @@ namespace OBShadow
                 e.Graphics.FillRectangle(brush, e.Bounds);
             }
             TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, e.Bounds, Enabled ? Theme.Text : Theme.Muted,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
     }
 
@@ -457,6 +460,7 @@ namespace OBShadow
     public sealed class FieldFrame : Panel
     {
         private static int fieldHeight;
+        private static float fieldHeightScale;
 
         public FieldFrame(TextBox inner)
         {
@@ -477,12 +481,14 @@ namespace OBShadow
         {
             get
             {
-                if (fieldHeight == 0)
+                // the overlay moves between monitors with different scaling, so it's measured again per scale
+                if (fieldHeight == 0 || Math.Abs(fieldHeightScale - Ui.Scale) > 0.01F)
                 {
                     using (var combo = new FlatCombo())
                     {
                         combo.CreateControl();
                         fieldHeight = combo.Height;
+                        fieldHeightScale = Ui.Scale;
                     }
                 }
                 return fieldHeight;

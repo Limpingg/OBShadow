@@ -45,9 +45,13 @@ namespace OBShadow
 
         private readonly object gate = new object();
         private readonly Dictionary<string, MediaInfo> done = new Dictionary<string, MediaInfo>();
-        private readonly Queue<string> doneOrder = new Queue<string>();
+        // least recently drawn first, so scrolling back never evicts what's on screen
+        private readonly LinkedList<string> doneOrder = new LinkedList<string>();
+        private readonly Dictionary<string, LinkedListNode<string>> orderNodes = new Dictionary<string, LinkedListNode<string>>();
         private readonly HashSet<string> waiting = new HashSet<string>();
-        private readonly Stack<string> queue = new Stack<string>();
+        // newest request first; tiles scrolled far away fall off the end instead of piling up
+        private readonly LinkedList<string> queue = new LinkedList<string>();
+        private const int MaxQueued = 60;
         private readonly AutoResetEvent wake = new AutoResetEvent(false);
         private readonly SynchronizationContext ui = SynchronizationContext.Current;
         private readonly Thread worker;
@@ -69,7 +73,9 @@ namespace OBShadow
             {
                 while (doneOrder.Count > MaxKept)
                 {
-                    string oldest = doneOrder.Dequeue();
+                    string oldest = doneOrder.First.Value;
+                    doneOrder.RemoveFirst();
+                    orderNodes.Remove(oldest);
                     if (done.TryGetValue(oldest, out MediaInfo old))
                     {
                         old.Thumb?.Dispose();
@@ -78,11 +84,21 @@ namespace OBShadow
                 }
                 if (done.TryGetValue(path, out MediaInfo info))
                 {
+                    if (orderNodes.TryGetValue(path, out LinkedListNode<string> node))
+                    {
+                        doneOrder.Remove(node);
+                        doneOrder.AddLast(node);
+                    }
                     return info;
                 }
                 if (waiting.Add(path))
                 {
-                    queue.Push(path);
+                    queue.AddFirst(path);
+                    while (queue.Count > MaxQueued)
+                    {
+                        waiting.Remove(queue.Last.Value);
+                        queue.RemoveLast();
+                    }
                     wake.Set();
                 }
                 return null;
@@ -96,6 +112,13 @@ namespace OBShadow
             lock (gate)
             {
                 done.Remove(path);
+                waiting.Remove(path);
+                queue.Remove(path);
+                if (orderNodes.TryGetValue(path, out LinkedListNode<string> node))
+                {
+                    doneOrder.Remove(node);
+                    orderNodes.Remove(path);
+                }
             }
         }
 
@@ -133,7 +156,8 @@ namespace OBShadow
                         {
                             break;
                         }
-                        path = queue.Pop();
+                        path = queue.First.Value;
+                        queue.RemoveFirst();
                     }
 
                     MediaInfo info = Load(path);
@@ -144,8 +168,13 @@ namespace OBShadow
                             info.Thumb?.Dispose();
                             continue;
                         }
+                        // an older entry for this path may still be drawing on the ui thread, so it's left to the gc
                         done[path] = info;
-                        doneOrder.Enqueue(path);
+                        if (orderNodes.TryGetValue(path, out LinkedListNode<string> existing))
+                        {
+                            doneOrder.Remove(existing);
+                        }
+                        orderNodes[path] = doneOrder.AddLast(path);
                         waiting.Remove(path);
                     }
                     ui?.Post(_ => Updated?.Invoke(), null);
@@ -160,8 +189,16 @@ namespace OBShadow
             {
                 return info;
             }
-            info.Thumb = ReadThumb(path);
-            ReadProperties(path, info);
+            // this runs on its own thread, where anything uncaught would end the whole tray
+            try
+            {
+                info.Thumb = ReadThumb(path);
+                ReadProperties(path, info);
+            }
+            catch (Exception e)
+            {
+                System.Diagnostics.Trace.WriteLine("Thumbnail failed for " + path + ": " + e.Message);
+            }
             return info;
         }
 

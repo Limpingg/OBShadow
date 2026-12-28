@@ -119,11 +119,11 @@ namespace OBShadow
                     { "multipass", "disabled" },
                     { "profile", codec == CodecH264 ? "high" : "main" },
                     { "keyint_sec", 2 },
-                    { "bf", 2 },
+                    // no "bf": obs picks 2 b-frames only on cards that have them, so hevc still starts on a gtx 1060 or 1650
                     { "lookahead", false },
-                    // psycho visual tuning runs on cuda, the same cores the game is using
+                    // adaptive quantization (obs 31+ name; psycho_aq on older obs) uses cuda, the same cores the game draws with
+                    { "adaptive_quantization", false },
                     { "psycho_aq", false },
-                    { "gpu", 0 },
                 },
             };
         }

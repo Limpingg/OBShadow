@@ -42,8 +42,11 @@ namespace OBShadow
 
         private OverlayForm overlay;
         private Settings draft;
-        private int checkedReplayObsId;
-        private int checkedMicObsId;
+        private volatile int checkedReplayObsId;
+        private volatile int checkedMicObsId;
+        private volatile bool stoppingReplay;
+        private volatile bool settingMic;
+        private bool installing;
         private DateTime nextUpdateCheck = DateTime.UtcNow.AddSeconds(FirstUpdateCheckSeconds);
         private bool checkingUpdate;
         private ToolStripMenuItem updateItem;
@@ -127,13 +130,35 @@ namespace OBShadow
 
         public static bool IsRunning()
         {
-            return Mutex.TryOpenExisting(MutexName, out Mutex mutex) && Dispose(mutex);
+            try
+            {
+                return Mutex.TryOpenExisting(MutexName, out Mutex mutex) && Dispose(mutex);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // a tray started elevated locks its mutex to admins, but it's still running
+                return true;
+            }
+        }
+
+        private static bool IsElevated()
+        {
+            using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+            {
+                return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            }
         }
 
         public static void EnsureRunning(Context ctx)
         {
             if (!IsRunning() && File.Exists(ctx.InstalledExe))
             {
+                // an elevated setup would hand its admin rights to the tray, which then locks a normal one out,
+                // so it starts through the login task, which runs as the plain user
+                if (IsElevated() && StartupTask.StartTray())
+                {
+                    return;
+                }
                 // run from my own folder or the helper locks whatever folder setup ran from
                 Process.Start(new ProcessStartInfo(ctx.InstalledExe, "--tray")
                 {
@@ -146,9 +171,17 @@ namespace OBShadow
         // setup has to overwrite my exe, so it asks the running one to get out of the way
         public static void RequestQuit()
         {
-            if (!EventWaitHandle.TryOpenExisting(QuitEventName, out EventWaitHandle quit))
+            EventWaitHandle quit;
+            try
             {
-                return;
+                if (!EventWaitHandle.TryOpenExisting(QuitEventName, out quit))
+                {
+                    return;
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new SetupException("OBShadow is running as administrator, so this can't close it. Quit it from its tray icon, or sign out and back in, then try again.");
             }
             using (quit)
             {
@@ -165,10 +198,20 @@ namespace OBShadow
         {
             if (overlay != null)
             {
-                overlay.CloseIfIdle();
+                if (overlay.HiddenForGame)
+                {
+                    overlay.ShowAgain();
+                }
+                else
+                {
+                    overlay.CloseIfIdle();
+                }
                 return;
             }
-            draft = draft ?? Settings.Load(ctx);
+            if (draft == null || draft.ReadFailed)
+            {
+                draft = Settings.Load(ctx);
+            }
             overlay = new OverlayForm(ctx, draft, this);
             // closing the form skips the box's leave event, so the hotkey comes back here too
             overlay.FormClosed += (_, __) =>
@@ -208,9 +251,9 @@ namespace OBShadow
             return true;
         }
 
+        // the open settings keep editing the same draft, which matches what was just saved, so it stays
         public void OnApplied(Settings saved)
         {
-            draft = null;
             RegisterHotkeys();
         }
 
@@ -221,9 +264,17 @@ namespace OBShadow
             {
                 // the game needs focus back first so the clip gets sorted under it
                 await Task.Delay(SaveDelayMs);
-                if (!ObsControl.Send(ctx, ObsControl.Save))
+                try
                 {
-                    Notify("Couldn't save a clip because OBS isn't recording on the OBShadow profile.", ToolTipIcon.Warning, Notice.Problem);
+                    if (!ObsControl.Send(ctx, ObsControl.Save))
+                    {
+                        Notify("Couldn't save a clip because OBS isn't recording on the OBShadow profile.", ToolTipIcon.Warning, Notice.Problem);
+                    }
+                }
+                catch (Exception e)
+                {
+                    ctx.Log(e.ToString());
+                    Notify("Couldn't save a clip: " + e.Message, ToolTipIcon.Warning, Notice.Problem);
                 }
             });
         }
@@ -347,8 +398,15 @@ namespace OBShadow
             {
                 return "Stop recording first, updating restarts OBS.";
             }
+            // the tray menu and the settings button share this, and two downloads would fight over one file
+            if (installing)
+            {
+                return "The update is already installing.";
+            }
+            installing = true;
             SynchronizationContext ui = SynchronizationContext.Current;
             string failure = await Ui.RunSafely(ctx, () => Updater.Install(ctx, update, line => ui.Post(_ => progress(line), null)));
+            installing = false;
             if (failure == null)
             {
                 overlay?.Close();
@@ -359,9 +417,18 @@ namespace OBShadow
 
         private async void InstallUpdateFromMenu()
         {
+            if (installing)
+            {
+                return;
+            }
+            updateItem.Enabled = false;
+            string label = updateItem.Text;
+            updateItem.Text = "Updating...";
             string failure = await InstallUpdate(_ => { });
             if (failure != null)
             {
+                updateItem.Text = label;
+                updateItem.Enabled = true;
                 Notify(failure, ToolTipIcon.Warning, Notice.Direct);
             }
         }
@@ -391,10 +458,22 @@ namespace OBShadow
             Settings settings = Settings.Load(ctx);
 
             Hotkey overlayKey = Hotkey.Parse(settings.OverlayHotkey);
-            if (overlayKey == null || !RegisterHotKey(window.Handle, OverlayHotkeyId, overlayKey.Modifiers, overlayKey.VirtualKey))
+            string overlayProblem = null;
+            if (overlayKey == null)
             {
-                Notify("The overlay hotkey is taken by another app. Open the overlay from this tray icon to change it.", ToolTipIcon.Warning, Notice.Problem);
+                overlayProblem = "The overlay hotkey isn't valid. Open the overlay from this tray icon to set a new one.";
             }
+            else if (!RegisterHotKey(window.Handle, OverlayHotkeyId, overlayKey.Modifiers, overlayKey.VirtualKey))
+            {
+                takenHotkeys.Add(settings.OverlayHotkey);
+                overlayProblem = "The overlay hotkey is taken by another app. Open the overlay from this tray icon to change it.";
+            }
+            // said once per combo, not on every overlay close or apply
+            if (overlayProblem != null && warnedOverlayCombo != settings.OverlayHotkey)
+            {
+                Notify(overlayProblem, ToolTipIcon.Warning, Notice.Problem);
+            }
+            warnedOverlayCombo = overlayProblem != null ? settings.OverlayHotkey : null;
             RegisterOptional(RecordHotkeyId, settings.RecordHotkey);
             RegisterOptional(ScreenshotHotkeyId, settings.ScreenshotHotkey);
             RegisterOptional(ReplayHotkeyId, settings.ReplayHotkey);
@@ -442,9 +521,13 @@ namespace OBShadow
             }
         }
 
+        private string warnedOverlayCombo;
+
+        // flips what obs is really doing, which can differ from what was saved if obs stopped the buffer itself
         private void ToggleReplayFromHotkey()
         {
-            bool on = !Settings.Load(ctx).ReplayEnabled;
+            ObsStatus status = ObsControl.ReadStatus(ctx);
+            bool on = status.ObsRunning && status.ScriptRunning ? !status.Replay : !Settings.Load(ctx).ReplayEnabled;
             RunAfterFocus(0, () =>
             {
                 ObsControl.SetReplay(ctx, on);
@@ -454,7 +537,8 @@ namespace OBShadow
 
         private void ToggleMicFromHotkey()
         {
-            bool on = !Settings.Load(ctx).RecordMic;
+            ObsStatus status = ObsControl.ReadStatus(ctx);
+            bool on = status.ScriptRunning && status.Mic != null ? !status.Mic.Value : !Settings.Load(ctx).RecordMic;
             RunAfterFocus(0, () =>
             {
                 ObsControl.SetMic(ctx, on);
@@ -557,7 +641,8 @@ namespace OBShadow
             {
                 string folder = Settings.Load(ctx).ClipsDir;
                 string root = Path.GetPathRoot(folder);
-                if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\") || !Directory.Exists(root))
+                // a network drive can hang for its whole timeout when the nas sleeps, which would freeze the tray
+                if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\") || new DriveInfo(root).DriveType == DriveType.Network || !Directory.Exists(root))
                 {
                     return;
                 }
@@ -694,8 +779,19 @@ namespace OBShadow
             @"\ubisoft game launcher\games\", @"\gog galaxy\games\", @"\battle.net\", @"\respawn\",
         };
 
+        // launchers sit in the same folders but game capture never hooks them, so they'd warn for nothing
+        private static readonly HashSet<string> Launchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "battle.net.exe", "epicgameslauncher.exe", "riotclientservices.exe", "riotclientux.exe", "riotclientuxrender.exe",
+            "eadesktop.exe", "upc.exe", "galaxyclient.exe", "steamwebhelper.exe",
+        };
+
         private static bool LooksLikeGame(string path)
         {
+            if (Launchers.Contains(Path.GetFileName(path)))
+            {
+                return false;
+            }
             string lower = path.ToLowerInvariant();
             return GameFolders.Any(folder => lower.Contains(folder));
         }
@@ -721,11 +817,35 @@ namespace OBShadow
             {
                 return;
             }
-            checkedReplayObsId = id;
-            if (!Settings.Load(ctx).ReplayEnabled)
+            if (Settings.Load(ctx).ReplayEnabled)
             {
-                Task.Run(() => ObsControl.Send(ctx, ObsControl.Stop));
+                checkedReplayObsId = id;
+                return;
             }
+            // only marked done once the stop went through, so a failed send is tried again next second
+            if (stoppingReplay)
+            {
+                return;
+            }
+            stoppingReplay = true;
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (ObsControl.Send(ctx, ObsControl.Stop))
+                    {
+                        checkedReplayObsId = id;
+                    }
+                }
+                catch (Exception e)
+                {
+                    ctx.Log("Stopping the replay buffer failed: " + e.Message);
+                }
+                finally
+                {
+                    stoppingReplay = false;
+                }
+            });
         }
 
         // the mic can be flipped while obs is closed, and obs reopens the way it last saved it
@@ -740,12 +860,35 @@ namespace OBShadow
             {
                 return;
             }
-            checkedMicObsId = id;
             bool on = Settings.Load(ctx).RecordMic;
-            if (status.Mic != on)
+            if (status.Mic == on)
             {
-                Task.Run(() => ObsControl.Send(ctx, on ? ObsControl.MicOn : ObsControl.MicOff));
+                checkedMicObsId = id;
+                return;
             }
+            if (settingMic)
+            {
+                return;
+            }
+            settingMic = true;
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (ObsControl.Send(ctx, on ? ObsControl.MicOn : ObsControl.MicOff))
+                    {
+                        checkedMicObsId = id;
+                    }
+                }
+                catch (Exception e)
+                {
+                    ctx.Log("Setting the mic failed: " + e.Message);
+                }
+                finally
+                {
+                    settingMic = false;
+                }
+            });
         }
 
         private static string Truncate(string text)

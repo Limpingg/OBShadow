@@ -34,7 +34,10 @@ namespace OBShadow
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
+            // laid out at the main monitor's scale, so it opens there; dragging it elsewhere rescales it
+            StartPosition = FormStartPosition.Manual;
+            Rectangle work = Screen.PrimaryScreen.WorkingArea;
+            Load += (_, __) => Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + (work.Height - Height) / 2);
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
             Font = Ui.Text(TypeSize.Body);

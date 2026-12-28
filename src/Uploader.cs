@@ -105,6 +105,22 @@ namespace OBShadow
             }
         }
 
+        // the clip is gone or was replaced, so its upload no longer belongs to that path. a delete that's
+        // running keeps going on its own job object
+        public void Forget(string path)
+        {
+            if (jobs.TryGetValue(path, out UploadJob job) && job.State != UploadState.Deleting)
+            {
+                if (job.State == UploadState.Uploading)
+                {
+                    job.Cancel.Cancel();
+                }
+                jobs.Remove(path);
+                SaveAll();
+                Changed?.Invoke(job);
+            }
+        }
+
         private void Run(UploadJob job)
         {
             try
@@ -343,12 +359,17 @@ namespace OBShadow
             }
             try
             {
-                foreach (SavedUpload saved in new JavaScriptSerializer().Deserialize<List<SavedUpload>>(File.ReadAllText(ctx.UploadsPath)))
+                // an empty or damaged file reads as nothing saved, it never stops the tray from starting
+                List<SavedUpload> list = new JavaScriptSerializer().Deserialize<List<SavedUpload>>(File.ReadAllText(ctx.UploadsPath));
+                foreach (SavedUpload saved in list ?? new List<SavedUpload>())
                 {
-                    jobs[saved.Path] = new UploadJob { Path = saved.Path, State = UploadState.Done, Link = saved.Link, Key = saved.Key };
+                    if (saved != null && !string.IsNullOrEmpty(saved.Path))
+                    {
+                        jobs[saved.Path] = new UploadJob { Path = saved.Path, State = UploadState.Done, Link = saved.Link, Key = saved.Key };
+                    }
                 }
             }
-            catch (Exception e) when (e is IOException || e is ArgumentException || e is InvalidOperationException)
+            catch (Exception e) when (e is IOException || e is ArgumentException || e is InvalidOperationException || e is UnauthorizedAccessException || e is InvalidCastException || e is NullReferenceException)
             {
                 ctx.Log("Couldn't read saved uploads: " + e.Message);
             }
@@ -381,7 +402,8 @@ namespace OBShadow
         {
             ui.Post(_ =>
             {
-                if (job.State == UploadState.Idle)
+                // a forgotten job (clip deleted or replaced) never removes a newer one on the same path
+                if (job.State == UploadState.Idle && jobs.TryGetValue(job.Path, out UploadJob current) && current == job)
                 {
                     jobs.Remove(job.Path);
                 }

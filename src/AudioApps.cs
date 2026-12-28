@@ -93,10 +93,17 @@ namespace OBShadow
         public static List<LevelApp> PlayingAnywhere()
         {
             var found = new List<LevelApp>();
+            ProcessTree tree = ProcessTree.Take();
             foreach (AudioDevice output in AudioDevices.Outputs())
             {
-                EachActiveSession(output.Id, (session, pid) =>
+                EachActiveSession(output.Id, (session, sessionPid) =>
                 {
+                    // obs finds an app by its window, so a sound from a windowless helper counts as its parent app
+                    int pid = tree.WindowOwner(sessionPid);
+                    if (pid == 0)
+                    {
+                        return false;
+                    }
                     string exe = ExeOf(pid);
                     if (exe != null && !found.Any(app => string.Equals(app.Exe, exe, StringComparison.OrdinalIgnoreCase)))
                     {
@@ -359,11 +366,13 @@ namespace OBShadow
             {
                 return;
             }
+            ProcessTree tree = ProcessTree.Take();
             foreach (AudioDevice output in AudioDevices.Outputs())
             {
-                AudioApps.EachActiveSession(output.Id, (session, pid) =>
+                AudioApps.EachActiveSession(output.Id, (session, sessionPid) =>
                 {
-                    string exe = AudioApps.ExeOf(pid);
+                    int pid = tree.WindowOwner(sessionPid);
+                    string exe = pid == 0 ? null : AudioApps.ExeOf(pid);
                     if (exe == null || !wanted.Contains(exe) || !(session is LevelMeter.IMeter meter))
                     {
                         return false;
@@ -416,5 +425,123 @@ namespace OBShadow
             }
             meters.Clear();
         }
+    }
+
+    // who started whom, and which processes have a window, read once per lookup
+    internal sealed class ProcessTree
+    {
+        private const uint SnapProcess = 0x2;
+        private const int MaxDepth = 6;
+
+        private readonly Dictionary<int, int> parents = new Dictionary<int, int>();
+        private readonly HashSet<int> windowed = new HashSet<int>();
+        private readonly Dictionary<int, string> names = new Dictionary<int, string>();
+
+        // launchers and the shell start everything, so a sound is never handed up to them
+        private static readonly HashSet<string> StopAt = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "explorer.exe", "svchost.exe", "services.exe", "sihost.exe", "steam.exe", "epicgameslauncher.exe",
+            "battle.net.exe", "eadesktop.exe", "riotclientservices.exe", "upc.exe", "galaxyclient.exe",
+        };
+
+        public static ProcessTree Take()
+        {
+            var tree = new ProcessTree();
+            IntPtr snapshot = CreateToolhelp32Snapshot(SnapProcess, 0);
+            if (snapshot != new IntPtr(-1))
+            {
+                try
+                {
+                    var entry = new ProcessEntry { Size = (uint)Marshal.SizeOf(typeof(ProcessEntry)) };
+                    for (bool more = Process32First(snapshot, ref entry); more; more = Process32Next(snapshot, ref entry))
+                    {
+                        tree.parents[(int)entry.ProcessId] = (int)entry.ParentProcessId;
+                        tree.names[(int)entry.ProcessId] = entry.ExeFile;
+                    }
+                }
+                finally
+                {
+                    CloseHandle(snapshot);
+                }
+            }
+            EnumWindows((window, _) =>
+            {
+                if (IsWindowVisible(window) && GetWindow(window, OwnerWindow) == IntPtr.Zero)
+                {
+                    GetWindowThreadProcessId(window, out uint pid);
+                    tree.windowed.Add((int)pid);
+                }
+                return true;
+            }, IntPtr.Zero);
+            return tree;
+        }
+
+        // the process itself if it has a window, else the nearest parent that does, or 0
+        public int WindowOwner(int pid)
+        {
+            int current = pid;
+            var seen = new HashSet<int>();
+            for (int depth = 0; depth < MaxDepth && current > 4 && seen.Add(current); depth++)
+            {
+                if (depth > 0 && names.TryGetValue(current, out string name) && StopAt.Contains(name))
+                {
+                    break;
+                }
+                if (windowed.Contains(current))
+                {
+                    return current;
+                }
+                if (!parents.TryGetValue(current, out int parent))
+                {
+                    break;
+                }
+                current = parent;
+            }
+            // no windowed parent found: offered as itself, which still works once it opens a window
+            return pid;
+        }
+
+        private const uint OwnerWindow = 4;
+
+        private delegate bool WindowVisitor(IntPtr window, IntPtr data);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct ProcessEntry
+        {
+            public uint Size;
+            public uint Usage;
+            public uint ProcessId;
+            public IntPtr DefaultHeapId;
+            public uint ModuleId;
+            public uint Threads;
+            public uint ParentProcessId;
+            public int BasePriority;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ExeFile;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32FirstW")]
+        private static extern bool Process32First(IntPtr snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "Process32NextW")]
+        private static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry entry);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(WindowVisitor visit, IntPtr data);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr window, uint command);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     }
 }

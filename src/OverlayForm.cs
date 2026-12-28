@@ -51,8 +51,50 @@ namespace OBShadow
         private DateTime ignoreMicUntil = DateTime.MinValue;
         private DateTime messageUntil = DateTime.MinValue;
 
-        public bool Busy { get; set; }
+        // settings applying and a clip saving can overlap, so each says when it starts and ends
+        private int busyCount;
+        public bool Busy => busyCount > 0;
         public bool DialogOpen { get; set; }
+
+        // hidden instead of closed while something is still saving, so nothing sits over the game
+        public bool HiddenForGame { get; private set; }
+
+        public void SetBusy(bool on)
+        {
+            busyCount = Math.Max(0, busyCount + (on ? 1 : -1));
+            if (!Busy && HiddenForGame && !IsDisposed)
+            {
+                // the work finished while you were back in the game, so the overlay goes away for good
+                Close();
+            }
+        }
+
+        // the overlay hotkey while hidden brings it back where it was
+        public void ShowAgain()
+        {
+            if (!HiddenForGame || IsDisposed)
+            {
+                return;
+            }
+            HiddenForGame = false;
+            Show();
+            if (galleryWasVisible)
+            {
+                gallery?.Show();
+            }
+            Activate();
+        }
+
+        private bool galleryWasVisible;
+
+        private void HideForGame()
+        {
+            HiddenForGame = true;
+            galleryWasVisible = gallery != null && gallery.Visible;
+            gallery?.PauseVideo();
+            gallery?.Hide();
+            Hide();
+        }
 
         public OverlayForm(Context ctx, Settings draft, Companion owner)
         {
@@ -130,7 +172,16 @@ namespace OBShadow
             }
             BeginInvoke(new Action(() =>
             {
-                if (!IsDisposed && !Busy && !DialogOpen && ActiveForm == null)
+                if (IsDisposed || DialogOpen || ActiveForm != null)
+                {
+                    return;
+                }
+                if (Busy)
+                {
+                    // a topmost window left over a fullscreen game can cost it frames, so it gets out of the way
+                    HideForGame();
+                }
+                else
                 {
                     Close();
                 }
@@ -240,6 +291,8 @@ namespace OBShadow
             y += Ui.S(RowHeight);
 
             replayRow.SetBounds(0, y, width, Ui.S(RowHeight));
+            // made before this overlay picked its monitor's scale, so it's sized again here
+            replaySwitch.Size = new Size(Ui.S(44), Ui.S(24));
             replaySwitch.Location = new Point(width - Ui.S(Space.Edge) - replaySwitch.Width, (replayRow.Height - replaySwitch.Height) / 2);
             replaySwitch.Toggled += (_, __) => ToggleReplay();
             replayRow.Controls.Add(replaySwitch);

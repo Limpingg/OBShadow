@@ -40,6 +40,15 @@ namespace OBShadow
         private const int ScriptWaitMs = 30000;
         private const string OtherProfile = "OBS is open on a different profile, so OBShadow can't control it.";
 
+        private static string ReadStatusText(Context ctx)
+        {
+            using (var stream = new FileStream(ctx.StatusPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(stream))
+            {
+                return reader.ReadToEnd();
+            }
+        }
+
         public static ObsStatus ReadStatus(Context ctx)
         {
             var status = new ObsStatus { ObsRunning = Obs.IsRunning(ctx) };
@@ -57,8 +66,14 @@ namespace OBShadow
 
             try
             {
-                using (var stream = new FileStream(ctx.StatusPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var reader = new StreamReader(stream))
+                // game= is the last line, so a file without it was caught mid-write and is read again
+                string text = ReadStatusText(ctx);
+                if (!text.Contains("game="))
+                {
+                    System.Threading.Thread.Sleep(20);
+                    text = ReadStatusText(ctx);
+                }
+                using (var reader = new StringReader(text))
                 {
                     string line;
                     while ((line = reader.ReadLine()) != null)
@@ -251,11 +266,12 @@ namespace OBShadow
         {
             Settings current = Settings.Load(ctx);
             next.CopyLiveValues(current);
-            if (current.NeedsObsRestart(next) && ReadStatus(ctx).Recording)
+            State state = State.Load(ctx);
+            bool restart = current.NeedsObsRestart(next) || state.GoXlrChanged(next);
+            if (restart && ReadStatus(ctx).Recording)
             {
                 throw new SetupException("Stop recording first, applying these changes restarts OBS.");
             }
-            State state = State.Load(ctx);
 
             // checked before obs is closed, or a missing drive would leave it closed and nothing recording
             foreach (string folder in new[] { next.ClipsDir, next.RecordingsDir })
@@ -296,7 +312,7 @@ namespace OBShadow
                 Sounds.Write(ctx, next);
             }
 
-            if (current.NeedsObsRestart(next))
+            if (restart)
             {
                 RestartWith(ctx, next, state);
             }
@@ -332,7 +348,29 @@ namespace OBShadow
             }
 
             string root = Obs.FindRoot(ctx);
-            Setup.WriteObsConfig(ctx, next, state, root);
+            try
+            {
+                Setup.WriteObsConfig(ctx, next, state, root);
+            }
+            catch
+            {
+                // obs was closed for this, so it comes back on the profile that's still on disk
+                if (wasRunning && root != null)
+                {
+                    try
+                    {
+                        Setup.StartObs(ctx, root);
+                    }
+                    catch (Exception e)
+                    {
+                        ctx.Log("Restarting OBS after a failed apply failed: " + e);
+                    }
+                }
+                throw;
+            }
+            // saved as soon as the profile matches it, so a buffer that fails to start can still be switched back
+            next.Save(ctx);
+            state.Save(ctx);
 
             if (wasRunning || next.ReplayEnabled)
             {

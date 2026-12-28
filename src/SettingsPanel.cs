@@ -51,6 +51,7 @@ namespace OBShadow
         private FlatCombo codecCombo;
         private FlatCombo noiseCombo;
         private bool goxlrPresent;
+        private bool goxlrChanged;
         private bool appLevelsShown;
         private Panel appsBox;
         private Label appsLabel;
@@ -123,6 +124,11 @@ namespace OBShadow
             };
             applyButton.Click += (_, __) => ApplyChanges();
             Controls.Add(applyButton);
+            goxlrChanged = State.Load(ctx).GoXlrChanged(saved);
+            if (goxlrChanged)
+            {
+                ShowMessage("Your GoXLR was plugged in or out since OBS was set up. Click Apply to record the right channels.");
+            }
             UpdateDirty();
 
             // meters only run while someone can see them
@@ -136,7 +142,9 @@ namespace OBShadow
             ClearLevelRows();
             channelApps = channelApps ?? AudioApps.LoadRemembered(ctx);
             appsTick = 0;
-            GoXlrDevices goxlr = saved.GoXlrTracks ? GoXlr.Find() : null;
+            // sliders for what obs records now: a goxlr plugged in after setup has no channels in obs until apply
+            State profileState = State.Load(ctx);
+            GoXlrDevices goxlr = saved.GoXlrTracks && profileState.ProfileGoXlr != false ? GoXlr.Find() : null;
             int y = 0;
             foreach (LevelChannel channel in AudioLevels.Channels(saved, goxlr))
             {
@@ -278,6 +286,16 @@ namespace OBShadow
             base.Dispose(disposing);
         }
 
+        // the buffer lives in ram and is capped to a share of it, so on smaller pcs a long clip of a busy
+        // game (about 48 mbps) can hold less than it says
+        private static string ClipLabel(string text, int seconds)
+        {
+            const double busyMegabytesPerSecond = 6;
+            return SystemInfo.ReplayMemoryMb(seconds) / busyMegabytesPerSecond < seconds * 0.95
+                ? text + " (can be shorter, limited by RAM)"
+                : text;
+        }
+
         private Panel BuildClipsTab()
         {
             Panel panel = NewPage();
@@ -285,12 +303,12 @@ namespace OBShadow
 
             AddRow(panel, ref y, "Clip length", clipCombo = NewCombo(new[]
             {
-                new Choice("30 seconds", 30),
-                new Choice("1 minute", 60),
-                new Choice("2 minutes", 120),
-                new Choice("3 minutes", 180),
-                new Choice("5 minutes", 300),
-                new Choice("10 minutes", 600),
+                new Choice(ClipLabel("30 seconds", 30), 30),
+                new Choice(ClipLabel("1 minute", 60), 60),
+                new Choice(ClipLabel("2 minutes", 120), 120),
+                new Choice(ClipLabel("3 minutes", 180), 180),
+                new Choice(ClipLabel("5 minutes", 300), 300),
+                new Choice(ClipLabel("10 minutes", 600), 600),
             }, draft.ClipSeconds, value => draft.ClipSeconds = (int)value));
 
             AddFolderRow(panel, ref y, "Save clips to", "Where should clips be saved?", draft.ClipsDir, value => draft.ClipsDir = value);
@@ -394,7 +412,7 @@ namespace OBShadow
 
             var mics = new List<Choice> { new Choice("Windows default", Settings.DeviceDefault) };
             mics.AddRange(AudioDevices.Microphones().Select(d => new Choice(d.Name, d.Id)));
-            AddRow(panel, ref y, "Microphone", NewCombo(mics.ToArray(), draft.MicDevice, value => draft.MicDevice = (string)value));
+            AddRow(panel, ref y, "Microphone", NewCombo(mics.ToArray(), draft.MicDevice, value => draft.MicDevice = (string)value, "Not connected right now"));
 
             AddRow(panel, ref y, "Mic noise suppression", noiseCombo = NewCombo(new[]
             {
@@ -406,12 +424,13 @@ namespace OBShadow
             var outputs = new List<Choice> { new Choice("Windows default", Settings.DeviceDefault) };
             outputs.AddRange(AudioDevices.Outputs().Select(d => new Choice(d.Name, d.Id)));
             outputs.Add(new Choice("Off", Settings.DeviceOff));
-            desktopCombo = NewCombo(outputs.ToArray(), draft.DesktopDevice, value => draft.DesktopDevice = (string)value);
+            desktopCombo = NewCombo(outputs.ToArray(), draft.DesktopDevice, value => draft.DesktopDevice = (string)value, "Not connected right now");
             AddRow(panel, ref y, "Game and desktop audio", desktopCombo);
 
             // a goxlr already splits audio into channels, so the per-app option only shows without one
             goxlrPresent = GoXlr.Find() != null;
-            appLevelsShown = !goxlrPresent && SystemInfo.HasAppAudioCapture();
+            // shown whenever it could apply: no goxlr in use, or already on so it can be turned off
+            appLevelsShown = SystemInfo.HasAppAudioCapture() && (!(goxlrPresent && draft.GoXlrTracks) || draft.AppLevels);
             if (appLevelsShown)
             {
                 AddToggleRow(panel, ref y, "Levels for each app", draft.AppLevels, value =>
@@ -467,8 +486,8 @@ namespace OBShadow
 
         private void UpdateGoXlr()
         {
-            bool appsReplaceDesktop = appLevelsShown && draft.UsesAppLevels(null);
-            desktopCombo.Enabled = !(goxlrPresent && draft.GoXlrTracks) && !appsReplaceDesktop;
+            bool goxlrInUse = goxlrPresent && draft.GoXlrTracks;
+            desktopCombo.Enabled = !goxlrInUse && !draft.UsesAppLevels(null);
         }
 
         private void UpdateAppLevels()
@@ -531,7 +550,7 @@ namespace OBShadow
         {
             using (var dialog = new OpenFileDialog { Title = "Pick an app to give its own level", Filter = "Apps (*.exe)|*.exe" })
             {
-                if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+                if (!ShowFileDialog(dialog))
                 {
                     return;
                 }
@@ -759,6 +778,7 @@ namespace OBShadow
             var volume = new LevelSlider(0, 100)
             {
                 Value = draft.SaveSoundVolume,
+                ResetValue = 70,
                 ShowsMeter = false,
                 Format = v => v + "%",
             };
@@ -772,13 +792,14 @@ namespace OBShadow
                 }
             };
             AddRow(panel, ref y, "Sound volume", volume);
+            AddHelp(panel, ref y, "Plays the moment you save. When clips record your speakers, a later clip can include it.");
         }
 
         private bool PickOwnSound(FlatCombo sound)
         {
             using (var dialog = new OpenFileDialog { Title = "Pick a sound for saved clips", Filter = "WAV sound (*.wav)|*.wav" })
             {
-                if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+                if (!ShowFileDialog(dialog))
                 {
                     return false;
                 }
@@ -948,6 +969,13 @@ namespace OBShadow
             box.Captured += hotkey =>
             {
                 ShowMessage("");
+                string usedBy = hotkey == null ? null : HotkeyUsedBy(hotkey.ToString(), label);
+                if (usedBy != null)
+                {
+                    ShowMessage("That combo is already set for " + usedBy + ", so pick a different one.");
+                    box.Text = string.IsNullOrEmpty(value) ? HotkeyBox.NoneText : value;
+                    return;
+                }
                 if (hotkey != null && !owner.IsHotkeyFree(hotkey))
                 {
                     if (mustBeFree)
@@ -965,11 +993,36 @@ namespace OBShadow
             AddRow(panel, ref y, label, new FieldFrame(box));
         }
 
-        private FlatCombo NewCombo(Choice[] choices, object current, Action<object> changed)
+        // checked against the other rows, which the windows check can't see while the boxes have the keys paused
+        private string HotkeyUsedBy(string combo, string except)
+        {
+            var rows = new[]
+            {
+                ("Save clip", draft.SaveHotkey), ("Open overlay", draft.OverlayHotkey), ("Record", draft.RecordHotkey),
+                ("Screenshot", draft.ScreenshotHotkey), ("Instant Replay on/off", draft.ReplayHotkey), ("Microphone on/off", draft.MicHotkey),
+            };
+            foreach ((string name, string hotkey) in rows)
+            {
+                if (name != except && !string.IsNullOrEmpty(hotkey) && string.Equals(hotkey, combo, StringComparison.OrdinalIgnoreCase))
+                {
+                    return name;
+                }
+            }
+            return null;
+        }
+
+        // missing: what to call a saved value that isn't in the list any more (an unplugged mic). without one, the first choice shows
+        private FlatCombo NewCombo(Choice[] choices, object current, Action<object> changed, string missing = null)
         {
             var combo = new FlatCombo();
-            combo.Items.AddRange(choices.Cast<object>().ToArray());
             int index = Array.FindIndex(choices, choice => Equals(choice.Value, current));
+            if (index < 0 && missing != null && current != null)
+            {
+                // shows what's really in effect, and picking any real device then counts as a change
+                choices = new[] { new Choice(missing, current) }.Concat(choices).ToArray();
+                index = 0;
+            }
+            combo.Items.AddRange(choices.Cast<object>().ToArray());
             combo.SelectedIndex = index >= 0 ? index : 0;
             combo.SelectedIndexChanged += (_, __) =>
             {
@@ -990,6 +1043,21 @@ namespace OBShadow
                 Font = Ui.Text(fontSize),
                 BackColor = Color.Transparent,
             };
+        }
+
+        // the overlay closes when focus leaves it, and a windows file dialog isn't one of its forms, so it's told first
+        private bool ShowFileDialog(CommonDialog dialog)
+        {
+            dialogChanged(true);
+            try
+            {
+                return dialog.ShowDialog(FindForm()) == DialogResult.OK;
+            }
+            finally
+            {
+                dialogChanged(false);
+                FindForm()?.Activate();
+            }
         }
 
         private void PickFolder(TextBox folder, string question, Action<string> changed)
@@ -1046,6 +1114,7 @@ namespace OBShadow
             if (failure == null)
             {
                 saved = Settings.Load(ctx);
+                goxlrChanged = false;
                 applied(saved);
                 // a goxlr or device change can change which channels there are
                 BuildLevelsTab();
@@ -1053,6 +1122,8 @@ namespace OBShadow
             }
             else
             {
+                // part of it may have been saved before the failure, so apply compares against what's on disk
+                saved = Settings.Load(ctx);
                 ShowMessage(failure);
             }
             UpdateDirty();
@@ -1071,7 +1142,7 @@ namespace OBShadow
             {
                 return;
             }
-            bool dirty = !draft.SameAs(saved);
+            bool dirty = !draft.SameAs(saved) || goxlrChanged;
             applyButton.Enabled = dirty && !busy;
         }
 

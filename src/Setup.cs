@@ -26,6 +26,7 @@ namespace OBShadow
 
         public static string Install(Context ctx, Func<string, bool> confirm)
         {
+            bool obsWasRunning = Obs.IsRunning(ctx);
             try
             {
                 return InstallCore(ctx, confirm);
@@ -36,6 +37,22 @@ namespace OBShadow
                 if (!ctx.IsSandbox && IsInstalled(ctx))
                 {
                     Companion.EnsureRunning(ctx);
+                }
+                // a failed update shouldn't leave nothing recording: obs comes back on whatever profile is on disk
+                if (!ctx.IsSandbox && obsWasRunning && !Obs.IsRunning(ctx))
+                {
+                    try
+                    {
+                        string root = Obs.FindRoot(ctx);
+                        if (root != null)
+                        {
+                            StartObs(ctx, root);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        ctx.Log("Restarting OBS after a failed setup failed: " + e);
+                    }
                 }
             }
         }
@@ -180,6 +197,11 @@ namespace OBShadow
                 catch (SetupException e) when (finishWithoutAdmin)
                 {
                     ctx.Log("Removing without admin: " + e.Message);
+                    // obs would write its files back as it exits and undo the restore, so it has to close first
+                    if (closeObs && !Obs.Close(ctx, ObsCloseTimeoutMs))
+                    {
+                        throw new SetupException("OBS didn't close. Close it yourself and run remove again.");
+                    }
                 }
                 Companion.RequestQuit();
                 WindowsTweaks.RestoreGameBar(state);
@@ -194,7 +216,8 @@ namespace OBShadow
             {
                 DeleteProfile(ctx);
             }
-            foreach (string file in new[] { ctx.ScriptPath, ctx.SoundPath, ctx.StatePath, ctx.SettingsPath, ctx.StatusPath, ctx.CommandPath })
+            // settings.json stays, so a reinstall keeps your folders, hotkeys and choices
+            foreach (string file in new[] { ctx.ScriptPath, ctx.SoundPath, ctx.StatePath, ctx.StatusPath, ctx.CommandPath })
             {
                 DeleteFile(file);
             }
@@ -223,6 +246,7 @@ namespace OBShadow
             ctx.Log("Encoder " + encoder.Id);
             DisplayInfo canvas = SystemInfo.CanvasFor(settings);
             GoXlrDevices goxlr = settings.GoXlrTracks ? GoXlr.Find() : null;
+            state.ProfileGoXlr = goxlr != null;
             if (settings.GoXlrTracks)
             {
                 // unplugged or renamed channels shouldn't leave clips silent, so this falls back to normal desktop audio
@@ -288,8 +312,9 @@ namespace OBShadow
                 {
                     continue;
                 }
+                // only a log this obs created: the one that just quit already says the buffer started
                 FileInfo latest = new DirectoryInfo(logs).GetFiles("*.txt")
-                    .Where(f => f.LastWriteTimeUtc >= startedUtc.AddSeconds(-2))
+                    .Where(f => f.CreationTimeUtc >= startedUtc.AddSeconds(-1))
                     .OrderByDescending(f => f.LastWriteTimeUtc)
                     .FirstOrDefault();
                 if (latest != null && ReadShared(latest.FullName).Contains(ReplayStartedLine))
@@ -334,7 +359,17 @@ namespace OBShadow
         public static bool FolderAvailable(string folder)
         {
             string root = string.IsNullOrEmpty(folder) ? null : Path.GetPathRoot(folder);
-            return root != null && (root.StartsWith(@"\\") || Directory.Exists(root));
+            if (root == null)
+            {
+                return false;
+            }
+            if (!root.StartsWith(@"\\"))
+            {
+                return Directory.Exists(root);
+            }
+            // a sleeping nas can take its whole network timeout to answer, so it gets a few seconds
+            var probe = System.Threading.Tasks.Task.Run(() => Directory.Exists(root));
+            return probe.Wait(3000) && probe.Result;
         }
 
         private static string UsableFolder(Context ctx, string folder, string fallback, string what)

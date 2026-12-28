@@ -281,7 +281,8 @@ namespace OBShadow
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            scroll = Math.Max(0, Math.Min(MaxScroll, scroll - Math.Sign(e.Delta) * Ui.S(WheelStep)));
+            // a notch is 120; touchpads and smooth wheels send many small steps, which move the same distance in total
+            scroll = Math.Max(0, Math.Min(MaxScroll, scroll - (int)Math.Round(e.Delta / 120.0 * Ui.S(WheelStep))));
             Invalidate();
         }
     }

@@ -40,6 +40,11 @@ namespace OBShadow
         private int scanNumber;
 
         public LibraryKind Kind { get; private set; }
+        public void PauseVideo()
+        {
+            player?.PauseVideo();
+        }
+
         public bool ShowingSettings { get; private set; }
         public bool AtLibraryRoot => !ShowingSettings && openFolder == null && openFile == null;
 
@@ -92,6 +97,9 @@ namespace OBShadow
             openFile = null;
             Bounds = area;
             ShowPanel();
+            // the old tiles go now, not when the scan finishes, so nothing stale can be clicked
+            grid.ShowFolders(new List<LibraryFolder>(), Noun, "");
+            gridPlaceholder = true;
             Render();
             Rescan();
         }
@@ -104,7 +112,7 @@ namespace OBShadow
             openFolder = null;
             if (settings == null)
             {
-                settings = new SettingsPanel(ctx, draft, owner, value => dock.Busy = value, value => dock.DialogOpen = value, dock.OnApplied);
+                settings = new SettingsPanel(ctx, draft, owner, dock.SetBusy, value => dock.DialogOpen = value, dock.OnApplied);
                 Controls.Add(settings);
             }
             int height = Math.Min(area.Height, Ui.S(BarHeight + SettingsPanel.PageHeight));
@@ -184,7 +192,7 @@ namespace OBShadow
             {
                 dock.CloseIfIdle();
             }
-            else if (openFile != null && player.HandleKey(e.KeyCode))
+            else if (!ShowingSettings && openFile != null && !(ActiveControl is TextBoxBase) && player.HandleKey(e.KeyCode))
             {
                 e.Handled = true;
             }
@@ -208,9 +216,29 @@ namespace OBShadow
             {
                 openFolder = folders.FirstOrDefault(folder => folder.Name == openFolder.Name);
             }
-            ShowCurrentGrid();
+            if (openFolder == null && openFile != null)
+            {
+                // the folder was deleted while its clip was open
+                player?.Unload();
+                openFile = null;
+            }
+            if (openFile == null)
+            {
+                // a rescan of what's already showing keeps the scroll position, coming back from a clip included
+                if (gridPlaceholder)
+                {
+                    gridPlaceholder = false;
+                    ShowCurrentGrid();
+                }
+                else
+                {
+                    OnSortChanged();
+                }
+            }
             Render();
         }
+
+        private bool gridPlaceholder;
 
         private bool BySize => sort.Selected == 1;
         private string Noun => Kind == LibraryKind.Clips ? "clip" : "recording";
@@ -260,10 +288,15 @@ namespace OBShadow
 
         private void OpenFile(LibraryFile file)
         {
+            // a tile clicked in the moment between leaving a folder and the grid redrawing
+            if (openFolder == null || file == null)
+            {
+                return;
+            }
             openFile = file;
             if (player == null)
             {
-                player = new PlayerPanel(ctx, owner.Uploads, cache, ConfirmUpload, dock.CloseForOtherApp);
+                player = new PlayerPanel(ctx, owner.Uploads, cache, ConfirmUpload, dock.CloseForOtherApp, dock.SetBusy, value => dock.DialogOpen = value);
                 player.FilePicked += OpenFile;
                 player.FilesChanged += OnFilesChanged;
                 Controls.Add(player);
@@ -279,7 +312,9 @@ namespace OBShadow
             int number = ++scanNumber;
             Settings saved = Settings.Load(ctx);
             string root = Kind == LibraryKind.Clips ? saved.ClipsDir : saved.RecordingsDir;
-            List<LibraryFolder> found = await Task.Run(() => Library.Scan(root, null));
+            ObsStatus status = ObsControl.ReadStatus(ctx);
+            DateTime? writing = Kind == LibraryKind.Recordings && status.Recording ? status.RecordingSinceUtc ?? DateTime.UtcNow : (DateTime?)null;
+            List<LibraryFolder> found = await Task.Run(() => Library.Scan(root, writing));
             if (IsDisposed || number != scanNumber)
             {
                 return;
@@ -291,6 +326,20 @@ namespace OBShadow
             folder = folder ?? folders.FirstOrDefault(f => f.Name == folderName);
             LibraryFile file = folder == null ? null : show == null ? null
                 : folder.Files.FirstOrDefault(x => string.Equals(x.Path, show, StringComparison.OrdinalIgnoreCase));
+            // only follow the edit if the player is still what's on screen
+            if (ShowingSettings || openFile == null)
+            {
+                if (openFolder != null)
+                {
+                    openFolder = folders.FirstOrDefault(f => f.Name == openFolder.Name);
+                }
+                if (!ShowingSettings && openFile == null)
+                {
+                    ShowCurrentGrid();
+                }
+                Render();
+                return;
+            }
             openFolder = folder;
             if (file != null)
             {
@@ -313,6 +362,7 @@ namespace OBShadow
             else
             {
                 openFolder = null;
+                ShowCurrentGrid();
             }
             Render();
             Rescan();
@@ -323,6 +373,7 @@ namespace OBShadow
             player?.Unload();
             openFile = null;
             openFolder = null;
+            ShowCurrentGrid();
             Render();
             Rescan();
         }

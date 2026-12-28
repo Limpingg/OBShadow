@@ -45,7 +45,7 @@ namespace OBShadow
             string trackLines = string.Join("\n", names.Select((name, i) => $"Track{i + 1}Bitrate=160\nTrack{i + 1}Name={name}"));
             int memoryMb = SystemInfo.ReplayMemoryMb(settings.ClipSeconds);
             Hotkey hotkey = Hotkey.Parse(settings.SaveHotkey) ?? Hotkey.Parse(FallbackSaveHotkey);
-            OutputSize(canvas, settings.OutputHeight, out int outputWidth, out int outputHeight);
+            OutputSize(canvas, settings.OutputHeight, MaxEncodeWidth(encoder), out int outputWidth, out int outputHeight);
             // hybrid survives a crash, but it flags every track as default so players pick the wrong one
             string format = settings.SeparateTracks ? "mp4" : "hybrid_mp4";
 
@@ -251,17 +251,33 @@ ReplayBuffer={hotkey.ToObsJson()}
             Sounds.Write(ctx, settings);
         }
 
-        public static void OutputSize(DisplayInfo canvas, int height, out int outputWidth, out int outputHeight)
+        // hardware h.264 on nvidia, amd and intel stops at 4096 wide, so a 5120x1440 monitor would never start recording
+        public static int MaxEncodeWidth(EncoderChoice encoder)
+        {
+            string id = encoder?.Id ?? "";
+            bool hardwareH264 = id == "obs_nvenc_h264_tex" || id == "h264_texture_amf" || id == "obs_qsv11_v2";
+            return hardwareH264 ? 4096 : 8192;
+        }
+
+        public static void OutputSize(DisplayInfo canvas, int height, int maxWidth, out int outputWidth, out int outputHeight)
         {
             if (height <= 0 || height >= canvas.Height)
             {
                 outputWidth = canvas.Width;
                 outputHeight = canvas.Height;
-                return;
             }
-            outputHeight = height;
-            outputWidth = (int)Math.Round(canvas.Width * (double)height / canvas.Height);
+            else
+            {
+                outputHeight = height;
+                outputWidth = (int)Math.Round(canvas.Width * (double)height / canvas.Height);
+            }
+            if (outputWidth > maxWidth)
+            {
+                outputHeight = (int)Math.Round(outputHeight * (double)maxWidth / outputWidth);
+                outputWidth = maxWidth;
+            }
             outputWidth -= outputWidth % 2;
+            outputHeight -= outputHeight % 2;
         }
 
         private static void CopyResource(string name, string target)

@@ -201,11 +201,24 @@ namespace OBShadow
             UseDpi(e.DeviceDpiNew);
             Size client = new Size((int)Math.Round(form.ClientSize.Width * factor), (int)Math.Round(form.ClientSize.Height * factor));
             form.SuspendLayout();
-            form.Font = Resized(form.Font, factor);
+            // a control without its own font follows the form's, so it must not be scaled a second time
+            Font formFont = form.Font;
+            var own = new System.Collections.Generic.Dictionary<Control, Font>();
+            foreach (Control control in form.Controls)
+            {
+                if (!ReferenceEquals(control.Font, formFont))
+                {
+                    own[control] = control.Font;
+                }
+            }
+            form.Font = Resized(formFont, factor);
             foreach (Control control in form.Controls)
             {
                 control.Scale(new SizeF(factor, factor));
-                control.Font = Resized(control.Font, factor);
+                if (own.TryGetValue(control, out Font font))
+                {
+                    control.Font = Resized(font, factor);
+                }
             }
             form.Location = e.SuggestedRectangle.Location;
             form.ClientSize = client;

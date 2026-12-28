@@ -9,7 +9,9 @@ New-Item -ItemType Directory -Path $dir | Out-Null
 try {
     $exe = Join-Path $dir 'OBShadow.exe'
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
-    Start-Process -FilePath $exe -ArgumentList '--setup' -Wait
+    # waits for setup only, not the tray it starts, which runs until sign-out
+    $p = Start-Process -FilePath $exe -ArgumentList '--setup' -PassThru
+    $p.WaitForExit()
 }
 finally {
     Remove-Item -Path $dir -Recurse -Force -ErrorAction SilentlyContinue

@@ -180,6 +180,12 @@ namespace OBShadow
             Shell.Run("schtasks", $"/delete /tn \"{TrayName}\" /f", 30000, out _);
         }
 
+        // starts the tray as the signed-in user, not elevated, whoever asks
+        public static bool StartTray()
+        {
+            return Shell.Run("schtasks", $"/run /tn \"{TrayName}\"", 30000, out _) == 0;
+        }
+
         public static bool Start()
         {
             return Shell.Run("schtasks", $"/run /tn \"{Name}\"", 30000, out _) == 0;

@@ -25,10 +25,12 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 - **Screenshots** are saved next to your clips with one key.
 - **Overlay** opens a sidebar with Instant Replay, recording, screenshot and microphone controls.
 - **Clip library** sorts clips and recordings into a folder per game, with thumbnails, sorting by date or size, and a built-in player.
+- **Clip editor** trims a clip with handles on the timeline (or I and O keys), saves it as a new clip or replaces the original, and deletes clips to the Recycle Bin. Trimming runs on your graphics card and keeps the clip's quality.
 - **Sharing** lets you copy the video file, or upload it to kappa.lol and get a link you can paste anywhere.
 - **Microphone control** with device selection, an on/off toggle that works without restarting OBS, and optional RNNoise or Speex noise suppression.
 - **GoXLR support** records every GoXLR channel and your mic, not just the default output, with optional separate tracks for editing. See [GoXLR](#goxlr).
 - **Audio levels** turn each channel up or down in your clips, with live meters, without restarting OBS or stopping a recording. See [Audio levels](#audio-levels).
+- **Levels for each app** (optional, without a GoXLR) records only the apps you pick, like your game, Discord and Spotify, each with its own slider and meter. See [Audio levels](#audio-levels).
 - **Best for my PC** reads your graphics card, processor, memory and monitor, and picks the encoder, resolution, frame rate, quality and replay length that keep games smooth with good-looking clips. It runs on first setup and is one click in Settings > Video.
 - **Instant save sound** you can change: several built-in sounds or your own WAV, with volume. It plays the moment you press the key.
 - **Quiet updates** in the background, with patch notes under Settings > General > What's new.
@@ -114,6 +116,7 @@ If you edit your clips, turn on **Settings > Audio > Separate audio tracks** to 
 - Double-click a slider, or drag it back to the mark, to return to 0 dB. You can also scroll over a slider to move it 1 dB at a time.
 - Levels only change your clips and recordings. What you hear through your headphones stays the same.
 - The mic's level is applied after noise suppression, so turning it up doesn't make the background noise harder to remove.
+- Without a GoXLR, turn on **Settings > Audio > Levels for each app** and add apps to give each one its own slider. Only the apps you add are recorded, in place of all desktop audio, so anything you leave out stays out of your clips. It needs Windows 10 2004 or later, and an app needs a window open (minimized is fine).
 
 ## Stretched resolutions
 
