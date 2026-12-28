@@ -43,6 +43,7 @@ namespace OBShadow
         private Label captureHelp;
         private FlatCombo monitorCombo;
         private FlatCombo desktopCombo;
+        private bool goxlrPresent;
 
         // levels apply the moment a slider lets go, so they live outside the draft and skip the apply button
         private readonly Panel levelsPage;
@@ -337,7 +338,7 @@ namespace OBShadow
                     codecs.Add(new Choice("AV1 (smallest, less compatible)", Encoders.CodecAv1));
                 }
             }
-            codecs.Add(new Choice("CPU x264 (slowest)", Encoders.CodecCpu));
+            codecs.Add(new Choice("CPU x264 (heavy, can lower game fps)", Encoders.CodecCpu));
             AddRow(panel, ref y, "Encoder", NewCombo(codecs.ToArray(), draft.Codec, value => draft.Codec = (string)value));
 
             AddToggleRow(panel, ref y, "Stretch 4:3 games", draft.StretchGame, value => draft.StretchGame = value);
@@ -372,8 +373,10 @@ namespace OBShadow
             AddToggleRow(panel, ref y, "Separate audio tracks", draft.SeparateTracks, value => draft.SeparateTracks = value);
             AddHelp(panel, ref y, "Keeps a mix plus separate tracks for editing. Windows players and the preview may play only the mic track, so leave this off unless you edit.");
 
-            // only shown with a goxlr plugged in, or if it was turned on before and the goxlr is unplugged right now
-            if (draft.GoXlrTracks || GoXlr.Find() != null)
+            // only shown when a goxlr is plugged in. unplugged, recording falls back to normal desktop audio,
+            // and the choice is kept for when it's back
+            goxlrPresent = GoXlr.Find() != null;
+            if (goxlrPresent)
             {
                 AddToggleRow(panel, ref y, "GoXLR tracks", draft.GoXlrTracks, value =>
                 {
@@ -388,7 +391,7 @@ namespace OBShadow
 
         private void UpdateGoXlr()
         {
-            desktopCombo.Enabled = !draft.GoXlrTracks;
+            desktopCombo.Enabled = !(goxlrPresent && draft.GoXlrTracks);
         }
 
         private Panel BuildHotkeysTab()

@@ -64,14 +64,72 @@ namespace OBShadow
 
         public static bool IsRunning(Context ctx)
         {
-            return Running(ctx).Count > 0;
+            return ProcessId(ctx) != 0;
         }
 
+        // the tray asks this several times a second while a game runs. listing every process each time is the
+        // costly part, so the obs it found is kept open and only checked for having exited, which is nearly free
         public static int ProcessId(Context ctx)
         {
-            Process first = Running(ctx).FirstOrDefault();
-            return first?.Id ?? 0;
+            if (ctx.IsSandbox)
+            {
+                return Running(ctx).FirstOrDefault()?.Id ?? 0;
+            }
+            lock (CacheLock)
+            {
+                if (cachedHandle != IntPtr.Zero)
+                {
+                    if (WaitForSingleObject(cachedHandle, 0) == WaitTimeout)
+                    {
+                        return cachedId;
+                    }
+                    CloseHandle(cachedHandle);
+                    cachedHandle = IntPtr.Zero;
+                    cachedId = 0;
+                }
+                // with obs closed, one look a second is plenty
+                if (DateTime.UtcNow < nextScanUtc)
+                {
+                    return 0;
+                }
+                nextScanUtc = DateTime.UtcNow.AddSeconds(1);
+                foreach (Process process in Process.GetProcessesByName("obs64"))
+                {
+                    using (process)
+                    {
+                        if (cachedHandle == IntPtr.Zero)
+                        {
+                            IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation, false, process.Id);
+                            if (handle != IntPtr.Zero)
+                            {
+                                cachedHandle = handle;
+                                cachedId = process.Id;
+                            }
+                        }
+                    }
+                }
+                return cachedId;
+            }
         }
+
+        // something just started obs, so the next check looks again instead of waiting out the second
+        public static void ForgetProcess()
+        {
+            lock (CacheLock)
+            {
+                nextScanUtc = DateTime.MinValue;
+            }
+        }
+
+        private static readonly object CacheLock = new object();
+        private static IntPtr cachedHandle;
+        private static int cachedId;
+        private static DateTime nextScanUtc = DateTime.MinValue;
+        private const uint Synchronize = 0x00100000;
+        private const uint WaitTimeout = 0x00000102;
+
+        [DllImport("kernel32.dll")]
+        private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 
         // obs can hang on its way out, ending its task stops an admin obs without a prompt
         public static void ForceEnd(Context ctx)

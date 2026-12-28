@@ -121,6 +121,8 @@ namespace OBShadow
                     { "keyint_sec", 2 },
                     { "bf", 2 },
                     { "lookahead", false },
+                    // psycho visual tuning runs on cuda, the same cores the game is using
+                    { "psycho_aq", false },
                     { "gpu", 0 },
                 },
             };
@@ -172,7 +174,8 @@ namespace OBShadow
                 {
                     { "rate_control", "CRF" },
                     { "crf", quality },
-                    { "preset", "veryfast" },
+                    // cpu-heavy games like cs2 lose frames to anything slower
+                    { "preset", "superfast" },
                     { "profile", "high" },
                     { "keyint_sec", 2 },
                 },

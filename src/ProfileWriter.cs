@@ -126,7 +126,8 @@ ReplayBuffer={hotkey.ToObsJson()}
                     { "capture_overlays", false },
                     { "anti_cheat_hook", true },
                     { "allow_transparency", false },
-                    { "limit_framerate", false },
+                    // copy at most the recording's frame rate, not every frame a 300 fps game draws
+                    { "limit_framerate", true },
                     { "capture_audio", false },
                 }, 0));
                 items.Add(SceneItem(2, GameSource, gameUuid, canvas, settings.StretchGame ? BoundsStretch : BoundsFit));
@@ -362,7 +363,8 @@ ReplayBuffer={hotkey.ToObsJson()}
                 { "pos", Vector(0, 0) },
                 { "scale", Vector(1, 1) },
                 { "bounds", Vector(canvas.Width, canvas.Height) },
-                { "scale_filter", "lanczos" },
+                // bicubic is obs' default: near lanczos for game footage, for less gpu time each frame
+                { "scale_filter", "bicubic" },
                 { "blend_method", "default" },
                 { "blend_type", "normal" },
                 { "private_settings", new Dictionary<string, object>() },

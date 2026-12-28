@@ -212,6 +212,7 @@ namespace OBShadow
             {
                 throw new SetupException("OBS didn't start. It will start next time you log in.");
             }
+            Obs.ForgetProcess();
         }
 
         // i only call it done once obs itself logs that the buffer is running
