@@ -138,7 +138,8 @@ namespace OBShadow
                 {
                     { "rate_control", "CQP" },
                     { "cqp", quality },
-                    { "preset", "quality" },
+                    // quality is amf's heaviest preset and can drop frames on a busy older radeon
+                    { "preset", "balanced" },
                     { "profile", codec == CodecH264 ? "high" : "main" },
                     { "keyint_sec", 2 },
                     { "bf", 2 },

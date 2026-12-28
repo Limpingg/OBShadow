@@ -152,7 +152,8 @@ namespace OBShadow
 
         private static WebClient NewClient()
         {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
+            // adding to what windows allows: forcing tls 1.3 fails on windows 10, which doesn't have it
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var web = new TimedWebClient();
             web.Headers[HttpRequestHeader.UserAgent] = Context.AppName + "/" + CurrentVersion.ToString(3);
             web.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";

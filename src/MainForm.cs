@@ -12,6 +12,8 @@ namespace OBShadow
         private const int FormWidth = 480;
         private const int Edge = Space.PageEdge;
         private const int ButtonGap = Space.MD;
+        // room for the intro's three short paragraphs without a scrollbar
+        private const int LogHeight = 176;
 
         private readonly Context ctx;
         private readonly string autoRun;
@@ -64,12 +66,12 @@ namespace OBShadow
                 BackColor = Theme.Panel,
                 ForeColor = Theme.Muted,
                 Location = new Point(Ui.S(Edge), Ui.S(y)),
-                Size = new Size(Ui.S(inner), Ui.S(136)),
+                Size = new Size(Ui.S(inner), Ui.S(LogHeight)),
                 TabStop = false,
-                Text = "This adds a new OBS profile, starts OBS at login in the tray, and turns off Game Bar capture and the OBS exit warning. Your mic is recorded in clips. Your other OBS profiles aren't changed." + Environment.NewLine + Environment.NewLine + "Game capture hooks into fullscreen games, so some anti-cheats may block it or object. You can switch to desktop capture in settings.",
+                Text = "OBShadow sets up OBS (and installs it if needed) to quietly keep the last few minutes of gameplay. OBS starts hidden when you sign in, and Xbox Game Bar recording is turned off so two recorders don't run at once. Your mic is recorded in clips." + Environment.NewLine + Environment.NewLine + "Already use OBS? Your own profiles and scenes are kept, but OBS opens on OBShadow's. To stream with your setup, quit OBShadow from the tray icon first." + Environment.NewLine + Environment.NewLine + "Game capture hooks into fullscreen games, so some anti-cheats may block it or object. You can switch to desktop capture in settings.",
             };
             Controls.Add(log);
-            y += 136 + Space.LG;
+            y += LogHeight + Space.LG;
 
             // three equal buttons across the full width, the main one first
             int width = (inner - ButtonGap * 2) / 3;

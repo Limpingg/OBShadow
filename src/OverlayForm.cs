@@ -456,7 +456,7 @@ namespace OBShadow
             }
             if (!status.ScriptRunning)
             {
-                return Obs.VisiblePopup(ctx) != null ? "OBS is waiting on a popup." : "OBS is on another profile, so OBShadow can't control it.";
+                return Obs.VisiblePopup(ctx) != null ? "OBS is showing a message. Click the OBS icon by the clock to see it." : "OBS was opened with different settings. Close OBS and OBShadow will reopen it.";
             }
             return "";
         }

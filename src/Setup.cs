@@ -38,6 +38,17 @@ namespace OBShadow
                 ctx.Report("Found a GoXLR, so Game, Chat, Music, System and your mic all get recorded");
             }
 
+            // opening a bluetooth headset's mic flips it into call mode, and then the game sounds like a phone call
+            if (firstSetup && UsesHandsFreeMic())
+            {
+                settings.RecordMic = false;
+                ctx.Report("Your mic is a Bluetooth headset, so mic recording starts off. Turning it on makes Bluetooth headsets switch to lower-quality call audio. Turn it on from the overlay if you want it.");
+            }
+
+            // a clips folder on a drive that's been unplugged would stop setup with a confusing error
+            settings.ClipsDir = UsableFolder(ctx, settings.ClipsDir, ctx.ClipsDir, "clips");
+            settings.RecordingsDir = UsableFolder(ctx, settings.RecordingsDir, ctx.RecordingsDir, "recordings");
+
             ctx.Report("Checking OBS");
             bool closeObs = AskToCloseObs(ctx, confirm);
 
@@ -52,7 +63,19 @@ namespace OBShadow
             {
                 Companion.RequestQuit();
                 ctx.Report("Waiting for admin approval (installing OBS can take a minute)");
-                Elevated.Request(ctx, Elevated.ModeSetup, closeObs, settings);
+                try
+                {
+                    Elevated.Request(ctx, Elevated.ModeSetup, closeObs, settings);
+                }
+                catch (SetupException)
+                {
+                    // declined or failed: nothing changed, so the hotkeys from before should keep working
+                    if (IsInstalled(ctx))
+                    {
+                        Companion.EnsureRunning(ctx);
+                    }
+                    throw;
+                }
             }
 
             string root = Obs.FindRoot(ctx);
@@ -68,6 +91,13 @@ namespace OBShadow
 
             ctx.Report("Checking your graphics card");
             DetectEncoder(ctx, state, root);
+            // recording on the processor competes with the game for it, so a lighter default keeps fps up
+            if (firstSetup && state.EncoderBrand == Encoders.BrandCpu)
+            {
+                settings.OutputHeight = 720;
+                settings.Fps = 30;
+                ctx.Report("Clips are set to 720p at 30 fps to keep your game smooth. You can raise this in Settings > Video.");
+            }
 
             ctx.Report("Creating the OBS profile");
             WriteObsConfig(ctx, settings, state, root);
@@ -98,12 +128,18 @@ namespace OBShadow
                 Companion.EnsureRunning(ctx);
             }
 
-            string message = $"Done. Press {settings.SaveHotkey} to save a clip and {settings.OverlayHotkey} for settings.";
+            string message = $"Done. Press {settings.SaveHotkey} to save a clip and {settings.OverlayHotkey} for settings. Clips go to {settings.ClipsDir}. OBS runs hidden by the clock, you don't need to open it.";
+            if (state.EncoderBrand == Encoders.BrandNvidia)
+            {
+                // both would record the same game, costing fps twice and fighting over the same hotkeys
+                message += " If NVIDIA's own Instant Replay is on, turn it off in the NVIDIA app so two recorders aren't running.";
+            }
             ctx.Report(message);
             return message;
         }
 
-        public static string Remove(Context ctx, Func<string, bool> confirm)
+        // finishWithoutAdmin: the uninstaller deletes the app either way, so a declined prompt still cleans up what it can
+        public static string Remove(Context ctx, Func<string, bool> confirm, bool finishWithoutAdmin = false)
         {
             State state = State.Load(ctx);
             Settings settings = Settings.Load(ctx);
@@ -119,7 +155,14 @@ namespace OBShadow
             else
             {
                 ctx.Report("Waiting for admin approval");
-                Elevated.Request(ctx, Elevated.ModeRemove, closeObs, settings);
+                try
+                {
+                    Elevated.Request(ctx, Elevated.ModeRemove, closeObs, settings);
+                }
+                catch (SetupException e) when (finishWithoutAdmin)
+                {
+                    ctx.Log("Removing without admin: " + e.Message);
+                }
                 Companion.RequestQuit();
                 WindowsTweaks.RestoreGameBar(state);
                 WindowsTweaks.RestoreGpuPreference(state);
@@ -246,7 +289,38 @@ namespace OBShadow
             state.SupportsHevc = support.Hevc;
             state.SupportsAv1 = support.Av1;
             state.Save(ctx);
-            ctx.Report(support.Brand == Encoders.BrandCpu ? "No hardware encoder found, using the CPU" : "Using your " + support.Brand + " encoder");
+            ctx.Report(support.Brand == Encoders.BrandCpu
+                ? "Your graphics card can't record video (or its driver is too old), so recording uses the processor. That can lower game fps. Updating your graphics driver and clicking Set up again may fix it."
+                : "Recording with your " + BrandName(support.Brand) + " graphics card");
+        }
+
+        private static string BrandName(string brand)
+        {
+            switch (brand)
+            {
+                case "nvidia": return "NVIDIA";
+                case "amd": return "AMD";
+                case "intel": return "Intel";
+                default: return brand;
+            }
+        }
+
+        private static bool UsesHandsFreeMic()
+        {
+            string id = AudioDevices.DefaultId(false);
+            AudioDevice mic = AudioDevices.Microphones().FirstOrDefault(d => d.Id == id);
+            return mic?.Name != null && mic.Name.IndexOf("Hands-Free", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string UsableFolder(Context ctx, string folder, string fallback, string what)
+        {
+            string root = string.IsNullOrEmpty(folder) ? null : Path.GetPathRoot(folder);
+            if (root != null && (root.StartsWith(@"\\") || Directory.Exists(root)))
+            {
+                return folder;
+            }
+            ctx.Report($"{folder} isn't available (was a drive unplugged?), so {what} go to {fallback} for now. Change this in Settings > Clips.");
+            return fallback;
         }
 
         // the one-liner runs from a temp folder that gets deleted, so i keep my own copy

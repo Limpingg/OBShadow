@@ -49,7 +49,7 @@ namespace OBShadow
             {
                 if (action == "remove")
                 {
-                    Setup.Remove(ctx, _ => false);
+                    Setup.Remove(ctx, _ => false, finishWithoutAdmin: true);
                 }
                 else
                 {

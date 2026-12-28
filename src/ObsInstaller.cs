@@ -35,7 +35,8 @@ namespace OBShadow
 
         public static string DownloadInstaller(string folder)
         {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
+            // adding to what windows allows: forcing tls 1.3 fails on windows 10, which doesn't have it
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             using (var web = new WebClient())
             {
                 web.Headers[HttpRequestHeader.UserAgent] = "OBShadow-setup";
