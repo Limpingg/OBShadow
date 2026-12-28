@@ -89,7 +89,7 @@ namespace OBShadow
             this.applied = applied;
             saved = Settings.Load(ctx);
             BackColor = Theme.Background;
-            Font = Ui.Text(13);
+            Font = Ui.Text(TypeSize.Body);
 
             AddTab("Clips", Icons.Film, BuildClipsTab());
             AddTab("Video", Icons.Video, BuildVideoTab());
@@ -105,7 +105,7 @@ namespace OBShadow
             // the message and apply share one footer line, the message never runs under the button
             const int applyWidth = 120;
             int footerTop = PanelTop + PanelHeight + FooterGap;
-            messageLabel = NewLabel("", new Point(Ui.S(Inset), Ui.S(footerTop)), new Size(Ui.S(PageWidth - Inset * 2 - applyWidth - Space.LG), Ui.S(Space.Control)), Theme.Muted, 12);
+            messageLabel = NewLabel("", new Point(Ui.S(Inset), Ui.S(footerTop)), new Size(Ui.S(PageWidth - Inset * 2 - applyWidth - Space.LG), Ui.S(Space.Control)), Theme.Muted, TypeSize.Caption);
             messageLabel.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(messageLabel);
 
@@ -286,7 +286,7 @@ namespace OBShadow
             int y = 0;
 
             // one click for settings that suit this pc. it fills in the choices below; nothing changes until Apply
-            panel.Controls.Add(NewLabel("Not sure?", new Point(0, y + Ui.S(10)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
+            panel.Controls.Add(NewLabel("Not sure?", new Point(0, y + Ui.S(10)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, TypeSize.Body));
             var best = new ActionButton("Best for my PC", Icons.Bolt)
             {
                 Location = new Point(Ui.S(ControlLeft), y),
@@ -447,20 +447,47 @@ namespace OBShadow
             AddToggleRow(panel, ref y, "Check for updates", draft.CheckUpdates, value => draft.CheckUpdates = value);
             AddHelp(panel, ref y, "Once a day, asks GitHub if there's a newer version. Nothing installs until you click Update.");
 
-            panel.Controls.Add(NewLabel("Version " + Updater.CurrentVersion.ToString(3), new Point(0, y + Ui.S(10)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
+            panel.Controls.Add(NewLabel("Version " + Updater.CurrentVersion.ToString(3), new Point(0, y + Ui.S(10)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, TypeSize.Body));
+            int half = (ControlWidth - Space.SM) / 2;
             updateButton = new ActionButton("Check now", Icons.Retry)
             {
                 Location = new Point(Ui.S(ControlLeft), y),
-                Size = new Size(Ui.S(ControlWidth), Ui.S(Space.Control)),
+                Size = new Size(Ui.S(half), Ui.S(Space.Control)),
             };
             updateButton.Click += (_, __) => OnUpdateClick();
             panel.Controls.Add(updateButton);
+            var notesButton = new ActionButton("What's new", Icons.History)
+            {
+                Location = new Point(Ui.S(ControlLeft + half + Space.SM), y),
+                Size = new Size(Ui.S(ControlWidth - half - Space.SM), Ui.S(Space.Control)),
+            };
+            notesButton.Click += (_, __) => ShowPatchNotes();
+            panel.Controls.Add(notesButton);
             owner.UpdateFound += ShowUpdateButton;
             ShowUpdateButton();
             return panel;
         }
 
         private ActionButton updateButton;
+
+        private void ShowPatchNotes()
+        {
+            Form parent = FindForm();
+            var notes = new PatchNotesForm();
+            if (parent != null)
+            {
+                Rectangle area = Screen.FromControl(parent).WorkingArea;
+                Rectangle around = parent.Bounds;
+                int x = Math.Max(area.Left, Math.Min(area.Right - notes.Width, around.Left + (around.Width - notes.Width) / 2));
+                int y = Math.Max(area.Top, Math.Min(area.Bottom - notes.Height, around.Top + (around.Height - notes.Height) / 2));
+                notes.Location = new Point(x, y);
+            }
+            // like the folder picker: the overlay stays open while this is up
+            dialogChanged(true);
+            notes.ShowDialog(parent);
+            notes.Dispose();
+            dialogChanged(false);
+        }
         private bool updating;
 
         // one button that says what happens next: check, or install what the check found
@@ -668,7 +695,7 @@ namespace OBShadow
             panel.Controls.Add(NewLabel(text, new Point(0, y), new Size(width, height), Theme.Muted, HelpSize));
         }
 
-        private const float HelpSize = 11.75F;
+        private const float HelpSize = TypeSize.Caption;
 
         private void AddTab(string title, string icon, Panel page)
         {
@@ -707,7 +734,7 @@ namespace OBShadow
 
         private Label AddRow(Panel panel, ref int y, string label, Control control, int width = ControlWidth, int left = ControlLeft)
         {
-            Label name = NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(left - (ControlLeft - LabelWidth)), Ui.S(24)), Theme.Text, 13);
+            Label name = NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(left - (ControlLeft - LabelWidth)), Ui.S(24)), Theme.Text, TypeSize.Body);
             panel.Controls.Add(name);
             control.Location = new Point(Ui.S(left), y + Ui.S(4));
             control.Width = Ui.S(width);
@@ -718,7 +745,7 @@ namespace OBShadow
 
         private ToggleSwitch AddToggleRow(Panel panel, ref int y, string label, bool value, Action<bool> changed)
         {
-            panel.Controls.Add(NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, 13));
+            panel.Controls.Add(NewLabel(label, new Point(0, y + Ui.S(6)), new Size(Ui.S(LabelWidth), Ui.S(24)), Theme.Text, TypeSize.Body));
             var toggle = new ToggleSwitch { Location = new Point(Ui.S(ControlLeft), y + Ui.S(6)), Checked = value };
             toggle.Toggled += (_, __) =>
             {
@@ -738,17 +765,18 @@ namespace OBShadow
                 BorderStyle = BorderStyle.FixedSingle,
                 BackColor = Theme.Panel,
                 ForeColor = Theme.Text,
-                Font = Ui.Text(13),
+                Font = Ui.Text(TypeSize.Body),
                 Text = current,
             };
             const int browseWidth = 40;
             int top = y;
-            AddRow(panel, ref y, label, folder, ControlWidth - browseWidth - Space.SM);
+            var frame = new FieldFrame(folder);
+            AddRow(panel, ref y, label, frame, ControlWidth - browseWidth - Space.SM);
             // the same height as the box beside it, so the pair reads as one control
             var browse = new IconButton(Icons.Folder)
             {
                 Boxed = true,
-                Bounds = new Rectangle(Ui.S(ControlLeft + ControlWidth - browseWidth), top + Ui.S(4), Ui.S(browseWidth), folder.Height),
+                Bounds = new Rectangle(Ui.S(ControlLeft + ControlWidth - browseWidth), top + Ui.S(4), Ui.S(browseWidth), frame.Height),
             };
             browse.Click += (_, __) => PickFolder(folder, question, changed);
             panel.Controls.Add(browse);
@@ -776,7 +804,7 @@ namespace OBShadow
                 changed(value);
                 UpdateDirty();
             };
-            AddRow(panel, ref y, label, box);
+            AddRow(panel, ref y, label, new FieldFrame(box));
         }
 
         private FlatCombo NewCombo(Choice[] choices, object current, Action<object> changed)

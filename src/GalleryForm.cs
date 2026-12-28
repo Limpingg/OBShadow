@@ -60,7 +60,7 @@ namespace OBShadow
             KeyPreview = true;
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
-            Font = Ui.Text(13);
+            Font = Ui.Text(TypeSize.Body);
 
             int left = screen.Left + dock.Width + Ui.S(Gap);
             area = new Rectangle(left, screen.Top + Ui.S(Gap), screen.Right - left - Ui.S(Gap), screen.Height - Ui.S(Gap) * 2);
@@ -411,7 +411,7 @@ namespace OBShadow
             // 24 in from every edge, 28 between bullets, 24 above the buttons
             int edge = Space.PageEdge;
             int y = edge;
-            Controls.Add(NewLabel("Before you upload", edge, y, Ui.Text(18, FontStyle.Bold), Theme.Text));
+            Controls.Add(NewLabel("Before you upload", edge, y, Ui.Strong(TypeSize.Title), Theme.Text));
             y += 44;
             foreach (string line in new[]
             {
@@ -421,7 +421,7 @@ namespace OBShadow
                 "kappa.lol's terms say you must be 18 or over.",
             })
             {
-                Controls.Add(NewLabel("\u2022  " + line, edge, y, Ui.Text(14), Theme.Text));
+                Controls.Add(NewLabel("\u2022  " + line, edge, y, Ui.Text(TypeSize.Body), Theme.Text));
                 y += 28;
             }
             y += Space.LG;

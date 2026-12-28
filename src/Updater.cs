@@ -120,8 +120,24 @@ namespace OBShadow
             }
 
             progress("Installing...");
-            // the setup window copies itself over the installed exe, re-applies the obs profile and restarts the tray
-            Process.Start(new ProcessStartInfo(exe, "--setup") { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+            // no window: the new version copies itself over the installed one, re-applies the obs profile, restarts
+            // the tray and leaves a note so the tray can say it's done
+            Process.Start(new ProcessStartInfo(exe, "--setup --quiet --updated") { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+        }
+
+        public static string ResultPath(Context ctx) => Path.Combine(ctx.AppDir, "update-result.txt");
+
+        // first line ok, failed or cancelled, then the version, then what went wrong
+        public static void WriteResult(Context ctx, string outcome, string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(ctx.AppDir);
+                File.WriteAllText(ResultPath(ctx), outcome + "\n" + CurrentVersion.ToString(3) + "\n" + (message ?? ""));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+            }
         }
 
         // left behind by the last update, once the new version is installed it isn't needed

@@ -75,7 +75,7 @@ namespace OBShadow
             KeyPreview = true;
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
-            Font = Ui.Text(13);
+            Font = Ui.Text(TypeSize.Body);
             Bounds = new Rectangle(screen.Left, screen.Top, Ui.S(DockWidth), screen.Height);
             MaximumSize = Size;
 
@@ -84,7 +84,7 @@ namespace OBShadow
             BuildRows();
             BuildMic();
             Controls.Add(messageLabel);
-            messageLabel.Font = Ui.Text(12.5F);
+            messageLabel.Font = Ui.Text(TypeSize.Caption);
             messageLabel.SetBounds(Ui.S(Space.Edge), ClientSize.Height - Ui.S(MicHeight + MessageHeight) - 1, ClientSize.Width - Ui.S(Space.Edge * 2), Ui.S(MessageHeight - Space.SM));
 
             micOn = saved.RecordMic;
@@ -199,7 +199,7 @@ namespace OBShadow
             header.Controls.Add(new Label
             {
                 Text = Context.AppName,
-                Font = Ui.Text(20, FontStyle.Bold),
+                Font = Ui.Strong(TypeSize.Title),
                 ForeColor = Theme.Text,
                 BackColor = Theme.Panel,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -269,7 +269,7 @@ namespace OBShadow
             int height = Ui.S(Space.Control);
             int top = (micRow.Height - height) / 2;
             var next = new IconButton(Icons.Right) { IconSize = 11, HoverColor = Theme.Panel, Bounds = new Rectangle(width - Ui.S(Space.Edge) - arrow, top, arrow, height) };
-            micValue.Font = Ui.Text(14);
+            micValue.Font = Ui.Text(TypeSize.Body);
             micValue.SetBounds(next.Left - value, top, value, height);
             var previous = new IconButton(Icons.Left) { IconSize = 11, HoverColor = Theme.Panel, Bounds = new Rectangle(micValue.Left - arrow, top, arrow, height) };
             next.Click += (_, __) => ToggleMic();

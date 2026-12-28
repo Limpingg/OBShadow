@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
@@ -43,6 +44,16 @@ namespace OBShadow
     }
 
     // one spacing scale for the whole app, everything sits on a 4px grid
+    // five text sizes for the whole app, in 96 dpi pixels. titles and headings are semibold, never bold
+    public static class TypeSize
+    {
+        public const float Caption = 12F;
+        public const float Body = 13F;
+        public const float Heading = 15F;
+        public const float Title = 18F;
+        public const float Display = 26.67F;
+    }
+
     public static class Space
     {
         public const int XS = 4;
@@ -73,7 +84,16 @@ namespace OBShadow
     {
         private const string TextFace = "Segoe UI";
         private const string StrongFace = "Segoe UI Semibold";
-        private const string IconFace = "Segoe MDL2 Assets";
+        // windows 11's icon font is crisper and has the same glyph codes, windows 10 only has the older one
+        private static readonly string IconFace = HasFont("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
+
+        private static bool HasFont(string name)
+        {
+            using (var fonts = new System.Drawing.Text.InstalledFontCollection())
+            {
+                return fonts.Families.Any(family => family.Name == name);
+            }
+        }
         private const int MonitorPrimary = 1;
         private const int MonitorNearest = 2;
         private const int EffectiveDpi = 0;
@@ -94,6 +114,39 @@ namespace OBShadow
         {
             IntPtr monitor = MonitorFromWindow(window, MonitorNearest);
             Scale = GetDpiForMonitor(monitor, EffectiveDpi, out uint dpiX, out uint _) == 0 ? dpiX / BaseDpi : 1F;
+        }
+
+        public static void UseDpi(int dpi)
+        {
+            Scale = dpi > 0 ? dpi / BaseDpi : 1F;
+        }
+
+        // a window dragged to a monitor with different scaling grows or shrinks to match, fonts included
+        public static void Rescale(Form form, DpiChangedEventArgs e)
+        {
+            float factor = e.DeviceDpiNew / (float)e.DeviceDpiOld;
+            if (Math.Abs(factor - 1F) < 0.01F)
+            {
+                return;
+            }
+            UseDpi(e.DeviceDpiNew);
+            Size client = new Size((int)Math.Round(form.ClientSize.Width * factor), (int)Math.Round(form.ClientSize.Height * factor));
+            form.SuspendLayout();
+            form.Font = Resized(form.Font, factor);
+            foreach (Control control in form.Controls)
+            {
+                control.Scale(new SizeF(factor, factor));
+                control.Font = Resized(control.Font, factor);
+            }
+            form.Location = e.SuggestedRectangle.Location;
+            form.ClientSize = client;
+            form.ResumeLayout();
+            form.Invalidate(true);
+        }
+
+        private static Font Resized(Font font, float factor)
+        {
+            return new Font(font.FontFamily, font.Size * factor, font.Style, font.Unit);
         }
 
         // the setup window opens in the middle of the main monitor

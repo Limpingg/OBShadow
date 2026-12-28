@@ -30,6 +30,8 @@ OBShadow configures OBS Studio to keep a rolling replay buffer in the background
 - **GoXLR support** records every GoXLR channel and your mic, not just the default output, with optional separate tracks for editing. See [GoXLR](#goxlr).
 - **Audio levels** turn each channel up or down in your clips, with live meters, without restarting OBS or stopping a recording. See [Audio levels](#audio-levels).
 - **Best for my PC** reads your graphics card, processor, memory and monitor, and picks the encoder, resolution, frame rate, quality and replay length that keep games smooth with good-looking clips. It runs on first setup and is one click in Settings > Video.
+- **Instant save sound** you can change: several built-in sounds or your own WAV, with volume. It plays the moment you press the key.
+- **Quiet updates** in the background, with patch notes under Settings > General > What's new.
 - **Light in game**: recording runs on your graphics card's video chip, capture is capped to the recording frame rate even when your game runs at 300+ fps, and OBShadow never changes which CPU cores or priority OBS uses, so tools like Process Lasso stay in charge.
 - **Game or desktop capture**, with desktop capture available for games with strict anti-cheat.
 - **Hardware encoding** on NVIDIA, AMD and Intel, using H.264, HEVC or AV1 when your GPU supports it.
@@ -147,6 +149,7 @@ OBShadow has no telemetry, analytics or accounts. It only goes online to:
 
 ## Good to know
 
+- **Hitch when saving:** saving writes the whole clip at once. If your game hitches at that moment, save clips to a different drive than your games, ideally an SSD. With Process Lasso, keep obs64.exe and obs-ffmpeg-mux.exe off your game's cores.
 - **Anti-cheat:** game capture uses OBS's own capture hook, which the big anti-cheats (VAC in CS2, FACEIT, Easy Anti-Cheat in Apex, Vanguard) allow, and it can't get you banned. If a game blocks it or your clips come out black, switch to desktop capture in Settings > Video, which doesn't touch the game. The overlay is a normal window and never injects into games.
 - **Desktop capture** records the whole monitor, so notifications and the overlay can end up in clips.
 - **Microphone:** your mic is recorded by default. Turn it off from the overlay if you don't want that.

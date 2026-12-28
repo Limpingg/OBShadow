@@ -370,7 +370,7 @@ namespace OBShadow
 
             string text = Format(value);
             var textBox = new Rectangle(Width - TextWidth, 0, TextWidth, Height);
-            TextRenderer.DrawText(graphics, text, Ui.Text(12.5F), textBox, value == Origin && ShowsMeter ? Theme.Muted : Theme.Text,
+            TextRenderer.DrawText(graphics, text, Ui.Text(TypeSize.Caption), textBox, value == Origin && ShowsMeter ? Theme.Muted : Theme.Text,
                 TextFormatFlags.Right | TextFormatFlags.Bottom | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
     }
@@ -386,7 +386,7 @@ namespace OBShadow
             DrawMode = DrawMode.OwnerDrawFixed;
             BackColor = Theme.Panel;
             ForeColor = Theme.Text;
-            Font = Ui.Text(13);
+            Font = Ui.Text(TypeSize.Body);
             ItemHeight = Ui.S(22);
         }
 
@@ -439,6 +439,60 @@ namespace OBShadow
     }
 
     // click it and press the combo you want
+    // a windows text box is shorter than a dropdown and can't be made taller with its text centered, so it sits
+    // borderless inside a frame that is exactly a dropdown's height and draws the same border
+    public sealed class FieldFrame : Panel
+    {
+        private static int fieldHeight;
+
+        public FieldFrame(TextBox inner)
+        {
+            Inner = inner;
+            inner.BorderStyle = BorderStyle.None;
+            inner.BackColor = Theme.Panel;
+            BackColor = Theme.Panel;
+            Cursor = inner.Cursor;
+            Height = FieldHeight;
+            DoubleBuffered = true;
+            Controls.Add(inner);
+            Click += (_, __) => inner.Focus();
+        }
+
+        public TextBox Inner { get; }
+
+        public static int FieldHeight
+        {
+            get
+            {
+                if (fieldHeight == 0)
+                {
+                    using (var combo = new FlatCombo())
+                    {
+                        combo.CreateControl();
+                        fieldHeight = combo.Height;
+                    }
+                }
+                return fieldHeight;
+            }
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            int pad = Ui.S(Space.SM);
+            Inner.SetBounds(pad, (Height - Inner.Height) / 2, Math.Max(1, Width - pad * 2), Inner.Height);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (var pen = new Pen(Theme.Border))
+            {
+                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
+        }
+    }
+
     public sealed class HotkeyBox : TextBox
     {
         public const string NoneText = "None";
@@ -459,7 +513,7 @@ namespace OBShadow
             BorderStyle = BorderStyle.FixedSingle;
             BackColor = Theme.Panel;
             ForeColor = Theme.Text;
-            Font = Ui.Text(13);
+            Font = Ui.Text(TypeSize.Body);
             Cursor = Cursors.Hand;
         }
 
@@ -594,8 +648,8 @@ namespace OBShadow
             Graphics graphics = e.Graphics;
             graphics.Clear(BackColor);
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
-            Font font = Ui.Strong(14);
-            Font small = Ui.Text(12);
+            Font font = Ui.Strong(TypeSize.Heading);
+            Font small = Ui.Text(TypeSize.Caption);
             Color textColor = Enabled ? (Primary ? Color.White : Theme.Text) : Theme.Muted;
 
             if (Primary && Enabled)
@@ -672,7 +726,7 @@ namespace OBShadow
             Graphics graphics = e.Graphics;
             graphics.Clear(BackColor);
             Color color = selected || Hovered ? Theme.Text : Theme.Muted;
-            Font font = Ui.Strong(15);
+            Font font = Ui.Strong(TypeSize.Heading);
             int textWidth = Ui.Measure(label, font);
             int iconWidth = icon == null ? 0 : Ui.S(18 + Space.SM);
             int x = (Width - iconWidth - textWidth) / 2;
@@ -746,8 +800,8 @@ namespace OBShadow
             int left = Ui.S(TextLeft);
             int width = Width - left - Ui.S(60);
             int middle = Height / 2;
-            Ui.DrawLine(graphics, title, Ui.Strong(16), new Rectangle(left, middle - Ui.S(22), width, Ui.S(23)), Theme.Text);
-            Ui.DrawLine(graphics, subtitle ?? "", Ui.Text(13), new Rectangle(left, middle + Ui.S(1), Width - left - Ui.S(Space.Edge), Ui.S(19)), Theme.Muted);
+            Ui.DrawLine(graphics, title, Ui.Strong(TypeSize.Heading), new Rectangle(left, middle - Ui.S(22), width, Ui.S(23)), Theme.Text);
+            Ui.DrawLine(graphics, subtitle ?? "", Ui.Text(TypeSize.Body), new Rectangle(left, middle + Ui.S(1), Width - left - Ui.S(Space.Edge), Ui.S(19)), Theme.Muted);
 
             if (trail != null)
             {
@@ -801,7 +855,7 @@ namespace OBShadow
 
         private static int SegmentWidth(string option)
         {
-            return Ui.Measure(option, Ui.Text(13)) + Ui.S(Space.XL);
+            return Ui.Measure(option, Ui.Text(TypeSize.Body)) + Ui.S(Space.XL);
         }
 
         private Rectangle Segment(int index)
@@ -830,7 +884,7 @@ namespace OBShadow
                     Ui.FillRound(graphics, Theme.Border, segment, Ui.S(Radius.SM));
                 }
                 Color color = i == selected || i == hover ? Theme.Text : Theme.Muted;
-                Ui.DrawLine(graphics, options[i], Ui.Text(13), segment, color, TextFormatFlags.HorizontalCenter);
+                Ui.DrawLine(graphics, options[i], Ui.Text(TypeSize.Body), segment, color, TextFormatFlags.HorizontalCenter);
             }
         }
 
@@ -958,7 +1012,7 @@ namespace OBShadow
             Graphics graphics = e.Graphics;
             graphics.Clear(BackColor);
             boxes.Clear();
-            Font font = Ui.Strong(16);
+            Font font = Ui.Strong(TypeSize.Heading);
             int x = 0;
             for (int i = 0; i < parts.Count; i++)
             {
@@ -976,7 +1030,7 @@ namespace OBShadow
             }
             if (!string.IsNullOrEmpty(count) && x < Width)
             {
-                Ui.DrawLine(graphics, count, Ui.Text(13), new Rectangle(x + Ui.S(14), 0, Width - x - Ui.S(14), Height), Theme.Muted);
+                Ui.DrawLine(graphics, count, Ui.Text(TypeSize.Body), new Rectangle(x + Ui.S(14), 0, Width - x - Ui.S(14), Height), Theme.Muted);
             }
         }
 

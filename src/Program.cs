@@ -22,7 +22,12 @@ namespace OBShadow
 
             if (args.Contains("--quiet"))
             {
-                return RunQuiet(ctx, action ?? "setup");
+                int code = RunQuiet(ctx, action ?? "setup", out string message);
+                if (args.Contains("--updated"))
+                {
+                    Updater.WriteResult(ctx, code == 0 ? "ok" : code == Cancelled ? "cancelled" : "failed", message);
+                }
+                return code;
             }
 
             Application.EnableVisualStyles();
@@ -52,8 +57,9 @@ namespace OBShadow
         }
 
         // no window, so an open obs just stops it instead of asking
-        private static int RunQuiet(Context ctx, string action)
+        private static int RunQuiet(Context ctx, string action, out string message)
         {
+            message = null;
             try
             {
                 if (action == "remove")
@@ -69,11 +75,13 @@ namespace OBShadow
             catch (SetupException e)
             {
                 ctx.Log(e.Message);
+                message = e.Message;
                 return e.Cancelled ? Cancelled : Failed;
             }
             catch (Exception e)
             {
                 ctx.Log(e.ToString());
+                message = e.Message;
                 return Failed;
             }
         }

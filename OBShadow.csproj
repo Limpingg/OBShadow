@@ -8,7 +8,7 @@
     <RootNamespace>OBShadow</RootNamespace>
     <AssemblyName>OBShadow</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <Product>OBShadow</Product>
     <Description>Sets up OBS as an always-on clip recorder</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -25,6 +25,7 @@
     <Reference Include="System.Xaml" />
     <EmbeddedResource Include="assets\obshadow.lua" LogicalName="obshadow.lua" />
     <EmbeddedResource Include="assets\saved.wav" LogicalName="saved.wav" />
+    <EmbeddedResource Include="release-notes\*.md" LogicalName="notes.%(Filename).md" />
   </ItemGroup>
 
 </Project>

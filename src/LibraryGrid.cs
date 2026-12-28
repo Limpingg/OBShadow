@@ -156,7 +156,7 @@ namespace OBShadow
 
             if (Count == 0)
             {
-                TextRenderer.DrawText(graphics, empty, Ui.Text(14), ClientRectangle, Theme.Muted,
+                TextRenderer.DrawText(graphics, empty, Ui.Text(TypeSize.Body), ClientRectangle, Theme.Muted,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
                 return;
             }
@@ -198,22 +198,22 @@ namespace OBShadow
             int y = shapeY + Ui.S(112);
             int pad = Ui.S(8);
             int width = tile.Width - pad * 2;
-            Ui.DrawLine(graphics, folder.Name, Ui.Strong(15), new Rectangle(tile.X + pad, y, width, Ui.S(22)), Theme.Text, TextFormatFlags.HorizontalCenter);
+            Ui.DrawLine(graphics, folder.Name, Ui.Strong(TypeSize.Heading), new Rectangle(tile.X + pad, y, width, Ui.S(22)), Theme.Text, TextFormatFlags.HorizontalCenter);
             y += Ui.S(22 + Space.XS);
             string count = Library.Plural(folder.Files.Count, noun) + ", " + Library.SizeText(folder.Size);
-            Ui.DrawLine(graphics, count, Ui.Text(12.5F), new Rectangle(tile.X + pad, y, width, Ui.S(18)), Theme.Muted, TextFormatFlags.HorizontalCenter);
+            Ui.DrawLine(graphics, count, Ui.Text(TypeSize.Caption), new Rectangle(tile.X + pad, y, width, Ui.S(18)), Theme.Muted, TextFormatFlags.HorizontalCenter);
             y += Ui.S(18 + Space.XS);
-            Ui.DrawLine(graphics, Library.When(folder.Modified), Ui.Text(12.5F), new Rectangle(tile.X + pad, y, width, Ui.S(18)), Theme.Muted, TextFormatFlags.HorizontalCenter);
+            Ui.DrawLine(graphics, Library.When(folder.Modified), Ui.Text(TypeSize.Caption), new Rectangle(tile.X + pad, y, width, Ui.S(18)), Theme.Muted, TextFormatFlags.HorizontalCenter);
         }
 
         private void DrawFile(Graphics graphics, LibraryFile file, Rectangle tile, bool hovered)
         {
             var thumb = new Rectangle(tile.X, tile.Y, tile.Width, tile.Width * 9 / 16);
-            VideoThumb.Draw(graphics, thumb, cache.Get(file.Path), hovered ? Theme.Accent : Theme.Border, 1F, Radius.MD, Space.SM, 12);
+            VideoThumb.Draw(graphics, thumb, cache.Get(file.Path), hovered ? Theme.Accent : Theme.Border, 1F, Radius.MD, Space.SM, TypeSize.Caption);
             int y = thumb.Bottom + Ui.S(Space.SM);
-            Ui.DrawLine(graphics, Library.When(file.Modified), Ui.Strong(14), new Rectangle(tile.X, y, tile.Width, Ui.S(20)), Theme.Text);
+            Ui.DrawLine(graphics, Library.When(file.Modified), Ui.Strong(TypeSize.Heading), new Rectangle(tile.X, y, tile.Width, Ui.S(20)), Theme.Text);
             y += Ui.S(20 + Space.XS);
-            Ui.DrawLine(graphics, Library.SizeText(file.Size), Ui.Text(12.5F), new Rectangle(tile.X, y, tile.Width, Ui.S(18)), Theme.Muted);
+            Ui.DrawLine(graphics, Library.SizeText(file.Size), Ui.Text(TypeSize.Caption), new Rectangle(tile.X, y, tile.Width, Ui.S(18)), Theme.Muted);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -318,7 +318,7 @@ namespace OBShadow
             var badge = new Rectangle(x + Ui.S(78), y + Ui.S(52), Ui.S(44), Ui.S(44));
             Ui.FillRound(graphics, Library.BadgeColor(name), badge, Ui.S(Radius.LG));
             Ui.DrawRound(graphics, Theme.Background, badge, Ui.S(Radius.LG), Ui.S(2));
-            Ui.DrawLine(graphics, Library.Monogram(name), Ui.Text(15, FontStyle.Bold), badge, Color.White, TextFormatFlags.HorizontalCenter);
+            Ui.DrawLine(graphics, Library.Monogram(name), Ui.Strong(TypeSize.Heading), badge, Color.White, TextFormatFlags.HorizontalCenter);
         }
 
         private static GraphicsPath Rounded(int x, int y, int width, int height, int radius)

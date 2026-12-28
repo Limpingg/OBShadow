@@ -35,35 +35,35 @@ namespace OBShadow
         private readonly Panel frame = new Panel { BackColor = Color.Black };
         private readonly IconButton playButton = new IconButton(Icons.Play) { Boxed = true };
         private readonly ProgressLine scrub = new ProgressLine { Interactive = true };
-        private readonly Label clock = NewLabel(13, Theme.Muted);
+        private readonly Label clock = NewLabel(TypeSize.Body, Theme.Muted);
         private readonly ThumbStrip strip;
         private readonly Panel side = new Panel { BackColor = Theme.Background };
 
-        private readonly Label nameLabel = new Label { Font = Ui.Text(18, FontStyle.Bold), ForeColor = Theme.Text, AutoEllipsis = true, UseMnemonic = false };
-        private readonly Label fileLabel = NewLabel(13, Theme.Muted);
+        private readonly Label nameLabel = new Label { Font = Ui.Strong(TypeSize.Title), ForeColor = Theme.Text, AutoEllipsis = true, UseMnemonic = false };
+        private readonly Label fileLabel = NewLabel(TypeSize.Body, Theme.Muted);
         private readonly List<Label> keys = new List<Label>();
         private readonly List<Label> values = new List<Label>();
         private readonly ActionButton folderButton = new ActionButton("Show in folder", Icons.Folder);
         private readonly ActionButton copyButton = new ActionButton("Copy", Icons.Copy, false, FileHint);
         private readonly Panel rule = new Panel { BackColor = Theme.Border };
 
-        private readonly Label uploadTitle = NewLabel(14, Theme.Text);
-        private readonly Label uploadRight = NewLabel(13, Theme.Text);
+        private readonly Label uploadTitle = NewLabel(TypeSize.Body, Theme.Text);
+        private readonly Label uploadRight = NewLabel(TypeSize.Body, Theme.Text);
         private readonly ProgressLine uploadBar = new ProgressLine();
-        private readonly Label uploadDetail = NewLabel(12.5F, Theme.Muted);
-        private readonly Label uploadError = NewLabel(13, Theme.ErrorText);
+        private readonly Label uploadDetail = NewLabel(TypeSize.Caption, Theme.Muted);
+        private readonly Label uploadError = NewLabel(TypeSize.Body, Theme.ErrorText);
         private readonly TextBox linkBox = new TextBox
         {
             ReadOnly = true,
             BorderStyle = BorderStyle.FixedSingle,
             BackColor = Theme.Panel,
             ForeColor = Theme.Text,
-            Font = Ui.Text(13),
+            Font = Ui.Text(TypeSize.Body),
         };
         private readonly ActionButton uploadButton = new ActionButton(UploadLabel, Icons.Upload, true);
         private readonly ActionButton deleteButton = new ActionButton(DeleteLabel, Icons.Delete);
         private readonly ActionButton cancelButton = new ActionButton("Cancel upload", Icons.Cancel);
-        private readonly Label uploadFine = NewLabel(12.5F, Theme.Muted);
+        private readonly Label uploadFine = NewLabel(TypeSize.Caption, Theme.Muted);
 
         private readonly Timer tick = new Timer { Interval = 200 };
         private readonly Timer copyReset = new Timer { Interval = ConfirmMs };
@@ -112,16 +112,16 @@ namespace OBShadow
             side.Controls.Add(fileLabel);
             foreach (string key in new[] { "Modified", "Size", "Length", "Video" })
             {
-                Label left = NewLabel(13, Theme.Muted);
+                Label left = NewLabel(TypeSize.Body, Theme.Muted);
                 left.Text = key;
-                Label right = NewLabel(13, Theme.Text);
+                Label right = NewLabel(TypeSize.Body, Theme.Text);
                 right.TextAlign = ContentAlignment.TopRight;
                 keys.Add(left);
                 values.Add(right);
                 side.Controls.Add(left);
                 side.Controls.Add(right);
             }
-            uploadTitle.Font = Ui.Strong(14);
+            uploadTitle.Font = Ui.Strong(TypeSize.Heading);
             side.Controls.AddRange(new Control[]
             {
                 folderButton, copyButton, rule, uploadTitle, uploadRight, uploadBar, uploadDetail, uploadError, linkBox, uploadButton, deleteButton, cancelButton, uploadFine,

@@ -37,14 +37,14 @@ namespace OBShadow
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Theme.Background;
             ForeColor = Theme.Text;
-            Font = Ui.Text(13);
+            Font = Ui.Text(TypeSize.Body);
 
             int inner = FormWidth - Edge * 2;
             int y = 20;
             Controls.Add(new Label
             {
                 Text = Context.AppName,
-                Font = Ui.Strong(26.67F),
+                Font = Ui.Strong(TypeSize.Display),
                 Location = new Point(Ui.S(Edge - 2), Ui.S(y)),
                 AutoSize = true,
             });
@@ -68,7 +68,7 @@ namespace OBShadow
                 Location = new Point(Ui.S(Edge), Ui.S(y)),
                 Size = new Size(Ui.S(inner), Ui.S(LogHeight)),
                 TabStop = false,
-                Text = "OBShadow sets up OBS (and installs it if needed) to quietly keep the last few minutes of gameplay. OBS starts hidden when you sign in, and Xbox Game Bar recording is turned off so two recorders don't run at once. Your mic is recorded in clips." + Environment.NewLine + Environment.NewLine + "Already use OBS? Your own profiles and scenes are kept, but OBS opens on OBShadow's. To stream with your setup, quit OBShadow from the tray icon first." + Environment.NewLine + Environment.NewLine + "Game capture hooks into fullscreen games, so some anti-cheats may block it or object. You can switch to desktop capture in settings.",
+                Text = "OBShadow sets up OBS (and installs it if needed) to quietly keep the last few minutes of gameplay. OBS starts hidden when you sign in, and Xbox Game Bar recording is turned off so two recorders don't run at once. Your mic is recorded in clips." + Environment.NewLine + Environment.NewLine + "Already use OBS? Your own profiles and scenes are kept, but OBS opens on OBShadow's. To stream with your setup, quit OBShadow from the tray icon first." + Environment.NewLine + Environment.NewLine + "Game capture uses OBS's own capture, which VAC, FACEIT, Easy Anti-Cheat and Vanguard allow. If a game's clips come out black, switch to desktop capture in settings.",
             };
             Controls.Add(log);
             y += LogHeight + Space.LG;
@@ -101,6 +101,12 @@ namespace OBShadow
                     RunRemove();
                 }
             };
+        }
+
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            base.OnDpiChanged(e);
+            Ui.Rescale(this, e);
         }
 
         private static ActionButton NewButton(string text, string icon, bool primary, int x, int y, int width)

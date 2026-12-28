@@ -533,6 +533,7 @@ namespace OBShadow
             EnforceMic(status);
             WarnIfDiskLow();
             WarnIfGameNotCaptured(status);
+            ReportUpdateResult();
 
             if (DateTime.UtcNow >= nextUpdateCheck && !checkingUpdate)
             {
@@ -608,6 +609,49 @@ namespace OBShadow
         }
 
         private SynchronizationContext ui;
+
+        // a quiet update leaves a note. the new tray is started before that note is written, so it looks for a
+        // couple of minutes after starting: one file check a second, nothing more
+        private void ReportUpdateResult()
+        {
+            if (updateResultChecked || DateTime.UtcNow - startedUtc > TimeSpan.FromMinutes(2))
+            {
+                return;
+            }
+            string path = Updater.ResultPath(ctx);
+            if (!File.Exists(path))
+            {
+                return;
+            }
+            updateResultChecked = true;
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllText(path).Split('\n');
+                File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return;
+            }
+            string version = lines.Length > 1 ? lines[1] : "";
+            string detail = lines.Length > 2 ? lines[2].Trim() : "";
+            switch (lines[0].Trim())
+            {
+                case "ok":
+                    Notify($"Updated to {version}. See what's new in Settings > General.", ToolTipIcon.Info, Notice.Info);
+                    break;
+                case "cancelled":
+                    Notify("The update was cancelled, so you're still on the version you had.", ToolTipIcon.Info, Notice.Problem);
+                    break;
+                default:
+                    Notify($"The update to {version} didn't finish: {detail} Your current version still works.", ToolTipIcon.Warning, Notice.Problem);
+                    break;
+            }
+        }
+
+        private readonly DateTime startedUtc = DateTime.UtcNow;
+        private bool updateResultChecked;
 
         // game capture shows the desktop when it can't hook a game, which looks like it's working until a clip is
         // opened. a game folder app filling the screen for 20 seconds with nothing hooked means it couldn't
